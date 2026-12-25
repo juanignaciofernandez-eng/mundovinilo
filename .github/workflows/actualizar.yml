@@ -1,0 +1,55 @@
+name: Actualizar MundoVinilo
+
+on:
+  schedule:
+    - cron: "23 8 * * *"      # todos los dias 5:23 de la mañana (hora Argentina)
+  workflow_dispatch:           # boton "Run workflow" para correrlo a mano
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: mundovinilo
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar librerias
+        run: pip install requests beautifulsoup4 openpyxl
+
+      - name: Leer las tiendas y buscar portadas nuevas
+        run: python actualizar.py --minutos-portadas 40
+
+      - name: Armar el sitio
+        env:
+          SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: python sitio.py
+
+      - name: Guardar los datos de hoy en el repo
+        run: |
+          git config user.name "mundovinilo-bot"
+          git config user.email "mundovinilo-bot@users.noreply.github.com"
+          git add datos.json portadas_v2.json
+          git commit -m "Datos del $(date +%d/%m/%Y)" || echo "Sin cambios"
+          git push
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sitio
+      - id: publicar
+        uses: actions/deploy-pages@v4

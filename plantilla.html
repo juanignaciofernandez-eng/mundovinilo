@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MundoVinilo · Vinilos en disquerías de Buenos Aires, todos juntos</title>
+<meta name="description" content="Buscá vinilos nuevos y usados en las disquerías de Buenos Aires y compará precios entre tiendas: Maniac, Exit, Insomnio, Yenny, LEF y más. Se actualiza todos los días.">
+<meta property="og:title" content="MundoVinilo · Vinilos en disquerías de Buenos Aires">
+<meta property="og:description" content="Lo que hay en las disquerías de Buenos Aires, todo junto. Si un disco está en varias tiendas, te mostramos dónde sale menos.">
+<meta name="theme-color" content="#ECE6DA">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ECE6DA;color:#111;font-family:'Courier Prime',monospace}
+a{color:#111;text-decoration:none}
+button{font-family:inherit;color:#111}
+.wrap{max-width:1152px;margin:0 auto;padding:40px 24px 64px;display:flex;flex-direction:column;gap:22px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px 20px}
+h1{margin:0;font-family:'Anton',sans-serif;font-weight:400;font-size:clamp(46px,9vw,80px);line-height:.9;text-transform:uppercase;position:relative;display:inline-block}
+h1 span{position:absolute;top:-10px;right:-30px;transform:rotate(8deg);background:#C0201A;color:#fff;font-family:'Courier Prime',monospace;font-weight:700;font-size:14px;padding:6px 10px;text-transform:none}
+header p{margin:0;max-width:380px;font-size:14px;line-height:1.5}
+
+.buscador{position:relative}
+.buscar{display:flex;border:3px solid #111;background:#FFFDF7}
+.buscar input{flex:1;min-width:0;height:60px;padding:0 20px;border:none;background:transparent;font:19px 'Courier Prime',monospace;color:#111;outline:none}
+.buscar b{flex:0 0 auto;min-width:150px;padding:0 16px;height:60px;display:flex;align-items:center;justify-content:center;background:#111;color:#ECE6DA;font:20px 'Anton',sans-serif;text-transform:uppercase;white-space:nowrap}
+.sugs{position:absolute;left:0;right:0;top:100%;z-index:20;background:#FFFDF7;border:3px solid #111;border-top:none;display:none}
+.sugs.on{display:block}
+.sugs small{display:block;padding:10px 20px 4px;font:13px 'Anton',sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#5E5A52}
+.sugs button{display:flex;justify-content:space-between;gap:12px;width:100%;padding:10px 20px;border:none;background:none;text-align:left;font-size:16px;cursor:pointer}
+.sugs button:hover,.sugs button.sel{background:#F3E3A6}
+.sugs button span{color:#5E5A52;font-size:14px}
+
+.filtros{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
+.chip{display:none;align-items:center;gap:10px;height:44px;padding:0 6px 0 14px;background:#C0201A;color:#fff;font:18px 'Anton',sans-serif;text-transform:uppercase}
+.chip.on{display:inline-flex}
+.chip button{width:32px;height:32px;border:none;background:#fff;color:#C0201A;font:700 22px/1 'Courier Prime',monospace;cursor:pointer}
+.estado{display:flex;gap:6px}
+.estado button,.orden{height:44px;padding:0 14px;border:3px solid #111;background:#FFFDF7;font:16px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer;border-radius:0}
+.estado button.on{background:#111;color:#ECE6DA}
+.orden{margin-left:auto;padding-right:10px}
+.titulo-lista{font:22px 'Anton',sans-serif;text-transform:uppercase;margin:4px 0 -6px}
+
+.grilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:40px 28px}
+.disco{display:flex;flex-direction:column;gap:8px;cursor:pointer;background:none;border:none;padding:0;text-align:left;transition:transform .15s}
+.disco:hover{transform:rotate(0deg) translateY(-4px)!important}
+.disco:hover .art{color:#C0201A}
+.tapa{position:relative;aspect-ratio:1/1;border:3px solid #111;overflow:hidden;display:flex;align-items:flex-start;padding:14px;width:100%}
+.tapa img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tapa .nom{font:24px/1.05 'Anton',sans-serif;text-transform:uppercase;margin-top:12px;overflow:hidden;max-height:85%;padding-right:40px}
+.cinta{position:absolute;top:-2px;left:50%;width:76px;height:20px;margin-left:-38px;background:#F3E3A6;border:1px solid #C9B46A;transform:rotate(-3deg);z-index:2}
+.sello{position:absolute;bottom:10px;right:10px;background:#FFFDF7;font-weight:700;font-size:12px;padding:3px 8px;transform:rotate(-6deg);text-transform:uppercase;z-index:2;border:2px solid}
+.tag{position:absolute;top:12px;left:10px;background:#C0201A;color:#fff;font-weight:700;font-size:11px;padding:3px 6px;transform:rotate(-4deg);text-transform:uppercase;z-index:2}
+.tiendas{position:absolute;bottom:10px;left:10px;background:#F2C230;color:#111;font-weight:700;font-size:11px;padding:3px 6px;transform:rotate(3deg);text-transform:uppercase;z-index:2;border:2px solid #111}
+.art{font-weight:700;font-size:16px;line-height:1.25}
+.tit{font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pie{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin-top:2px}
+.pie .donde{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.precio{font-weight:700;background:#111;color:#ECE6DA;padding:2px 6px;white-space:nowrap}
+.precio small{font-weight:400;font-size:11px;margin-right:3px}
+.precio.rebaja{background:#C0201A;color:#fff}
+#mas{align-self:center;height:56px;padding:0 32px;border:3px solid #111;background:#111;color:#ECE6DA;font:20px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer}
+.vacio{grid-column:1/-1;font-size:16px}
+footer{border-top:3px solid #111;padding-top:14px;font-size:13px;line-height:1.5}
+footer a{text-decoration:underline}
+.cargando{grid-column:1/-1;font:22px 'Anton',sans-serif;text-transform:uppercase;padding:40px 0}
+.fav{position:absolute;top:8px;right:8px;z-index:3;width:38px;height:38px;border-radius:50%;border:2px solid #111;background:#FFFDF7;color:#111;font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.fav.on{background:#C0201A;color:#fff;border-color:#C0201A}
+.fav:hover{transform:scale(1.08)}
+.estado button.favs.on{background:#C0201A;border-color:#C0201A;color:#fff}
+.novedades{border:3px solid #C0201A;background:#FFFDF7;padding:14px 16px;display:none;flex-direction:column;gap:8px}
+.novedades.on{display:flex}
+.novedades h4{margin:0;font:20px 'Anton',sans-serif;text-transform:uppercase;color:#C0201A}
+.novedades button.item{display:flex;gap:10px;align-items:baseline;text-align:left;border:none;background:none;padding:2px 0;font-size:15px;cursor:pointer}
+.novedades button.item:hover{text-decoration:underline}
+.novedades .listo{align-self:flex-start;margin-top:4px;height:36px;padding:0 14px;border:3px solid #111;background:#111;color:#ECE6DA;font:15px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer}
+.ficha .guardar{margin:-6px 0 16px;height:40px;padding:0 14px;border:3px solid #C0201A;background:#FFFDF7;color:#C0201A;font:16px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer}
+.ficha .guardar.on{background:#C0201A;color:#fff}
+.disco:focus-visible{outline:3px solid #C0201A;outline-offset:4px}
+
+/* ficha */
+dialog{border:3px solid #111;padding:0;max-width:760px;width:calc(100% - 32px);background:#ECE6DA;color:#111}
+dialog::backdrop{background:rgba(17,17,17,.6)}
+.ficha{display:grid;grid-template-columns:280px 1fr;gap:24px;padding:24px;position:relative}
+.ficha .tapa{border-width:3px}
+.ficha .tapa .nom{font-size:28px}
+.ficha h2{margin:0;font:34px/1 'Anton',sans-serif;text-transform:uppercase}
+.ficha h3{margin:6px 0 16px;font-size:18px;font-weight:400}
+.cerrar{position:absolute;top:10px;right:10px;width:40px;height:40px;border:3px solid #111;background:#FFFDF7;font:700 26px/1 'Courier Prime',monospace;cursor:pointer;z-index:3}
+.ofertas{display:flex;flex-direction:column;gap:10px}
+.ofertas p{margin:0 0 2px;font:15px 'Anton',sans-serif;text-transform:uppercase;letter-spacing:.03em}
+.oferta{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;border:3px solid #111;background:#FFFDF7;padding:10px 12px}
+.oferta.mejor{border-color:#1F5C3A;box-shadow:5px 5px 0 #1F5C3A}
+.oferta b{font-size:16px}
+.oferta .det{font-size:12px;color:#5E5A52;grid-column:1}
+.oferta .pr{font:22px 'Anton',sans-serif;grid-row:1;grid-column:2;text-align:right}
+.oferta a{grid-column:2;grid-row:2;background:#111;color:#ECE6DA;padding:6px 10px;font:14px 'Anton',sans-serif;text-transform:uppercase;text-align:center;white-space:nowrap}
+.oferta a:hover{background:#C0201A}
+.oferta .mj{display:inline-block;background:#1F5C3A;color:#fff;font-size:11px;font-weight:700;padding:1px 5px;margin-left:6px;text-transform:uppercase;vertical-align:2px}
+.aviso{font-size:12px;color:#5E5A52;margin-top:12px}
+
+@media (max-width:640px){
+  .wrap{padding:24px 14px 48px;gap:16px}
+  header p{font-size:13px}
+  .buscar input{height:52px;padding:0 14px;font-size:16px}
+  .buscar b{min-width:0;height:52px;font-size:15px;padding:0 10px}
+  .estado button,.orden{height:40px;padding:0 10px;font-size:14px}
+  .orden{margin-left:0;flex:1}
+  .grilla{grid-template-columns:repeat(2,1fr);gap:26px 14px}
+  .tapa{padding:8px;border-width:2px}
+  .tapa .nom{font-size:16px;margin-top:10px;padding-right:30px}
+  .cinta{width:48px;height:14px;margin-left:-24px}
+  .sello{font-size:10px;padding:2px 5px;bottom:6px;right:6px}
+  .tiendas,.tag{font-size:9px;padding:2px 4px}
+  .tiendas{bottom:6px;left:6px}
+  .fav{width:30px;height:30px;font-size:16px;top:5px;right:5px}
+  .art{font-size:14px}.tit{font-size:13px}
+  .pie{flex-direction:column;align-items:flex-start;gap:4px;font-size:12px}
+  .pie .donde{max-width:100%}
+  .ficha{grid-template-columns:1fr;padding:18px;gap:16px}
+  .ficha .tapa{max-width:260px;margin:0 auto}
+  .ficha h2{font-size:28px}
+  dialog{width:calc(100% - 16px);max-height:calc(100% - 16px)}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>MundoVinilo<span>beta</span></h1>
+<p>Lo que hay en las disquerías de Buenos Aires, todo junto. Si un disco está en varias tiendas, te mostramos dónde sale menos.</p>
+</header>
+<div class="buscador">
+  <div class="buscar">
+    <input id="q" type="search" placeholder="buscá un artista o un disco…" aria-label="Buscar" autocomplete="off">
+    <b id="cuenta"></b>
+  </div>
+  <div class="sugs" id="sugs"></div>
+</div>
+<div class="filtros">
+  <span class="chip" id="chip"><span id="chipTxt"></span><button type="button" id="chipX" aria-label="Quitar artista">×</button></span>
+  <div class="estado" id="estado"></div>
+  <select id="orden" class="orden" aria-label="Ordenar">
+    <option value="">Destacados</option>
+    <option value="az">Artista A–Z</option>
+    <option value="bar">Más barato primero</option>
+    <option value="car">Más caro primero</option>
+  </select>
+</div>
+<div class="novedades" id="novedades"></div>
+<div class="titulo-lista" id="tituloLista"></div>
+<div class="grilla" id="grilla"><p class="cargando">Cargando discos…</p></div>
+<button id="mas" type="button">Ver más discos</button>
+<footer>Datos actualizados el <span id="fecha">__FECHA__</span>. <a href="artista/">Todos los artistas</a>. Portadas de las tiendas, Deezer y Cover Art Archive. Los precios pueden haber cambiado: confirmá en cada tienda.</footer>
+</div>
+
+<dialog id="ficha"></dialog>
+
+<script>
+const DATOS_EMBEBIDOS = /*__DATOS__*/[];
+const FECHA_EMBEBIDA = '__FECHA__';
+const PAL = [['#C0201A','#FFFDF7'],['#111111','#ECE6DA'],['#F2C230','#111111'],['#2E5E9E','#FFFDF7'],['#FFFDF7','#111111'],['#6C8F4E','#FFFDF7'],['#E07A3F','#111111'],['#B9B2A4','#111111']];
+const ROT = [-1.2,0.8,-0.6,1.4,0.6,-1.4,1,-0.8];
+const PASO = 48;
+const $ = id => document.getElementById(id);
+const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const clave = s => norm(s).replace(/^the\s+/,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
+const esc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const plata = n => '$ ' + Math.round(n).toLocaleString('es-AR');
+
+function iniciar(DATOS, FECHA){
+/* ---------- 1. Limpiar ---------- */
+const ACCESORIO = /\b(p[uú]as?|agujas?|c[aá]psulas?|stylus|slipmat|tocadiscos|giradiscos|cepillo|limpiador)\b/i;
+const limpios = DATOS.filter(d => d.precio >= 3000 && !ACCESORIO.test(d.artista+' '+d.titulo));
+
+/* ---------- 2. Unificar como se escribe cada artista ---------- */
+function limpiarArtista(a){
+  a = (a||'').trim();
+  a = a.replace(/^lp\]?\s+(?=\S)/i, '');                       // 'Lp The Clash' -> 'The Clash'
+  a = a.replace(/\s*[:;,\-–]+$/, '').replace(/\s*\*+$/, '').replace(/\s*\(\d+\)$/, '');       // 'Help(2)', 'Artista*' (estilo Discogs)
+  const m = a.match(/^(.+),\s*(the|los|las|la|el)$/i);           // 'Rolling Stones, The' -> 'The Rolling Stones'
+  if (m) a = m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase() + ' ' + m[1];
+  return a;
+}
+const lindo = s => (s !== s.toUpperCase() || s.length <= 4 || /[.\/]/.test(s)) ? 1 : 0;   // 'Charly García' antes que 'CHARLY GARCÍA'
+limpios.forEach(d => { d.artista = limpiarArtista(d.artista); if (!d.titulo) d.titulo = d.formato || 'Sin título'; });
+const acentos = s => (s.normalize('NFD').match(/[\u0300-\u036f]/g) || []).length;
+const sigla = s => (s === s.toUpperCase() && (s.replace(/[^A-Za-z]/g,'').length <= 5 || /[.\/]/.test(s))) ? 1 : 0;
+const mayusc = s => { const w = s.split(/\s+/); return w.filter(x => /^[A-ZÁÉÍÓÚÑ0-9]/.test(x)).length / w.length; };
+const grafias = {};
+limpios.forEach(d => { if (!d.artista) return; const k = clave(d.artista); (grafias[k] ||= {})[d.artista] = (grafias[k][d.artista]||0) + 1; });
+// 'Piazzolla Astor' / 'Garcia Charly' (apellido primero): si existe al derecho, se juntan
+const alias = {};
+for (const k in grafias) {
+  const p = k.split(' ');
+  if (p.length === 2) { const r = p[1] + ' ' + p[0]; if (grafias[r] && !alias[r]) {
+    const nk = Object.values(grafias[k]).reduce((x,y)=>x+y,0), nr = Object.values(grafias[r]).reduce((x,y)=>x+y,0);
+    if (nr >= nk) alias[k] = r; } }
+}
+const nombreDe = {};
+for (const k in grafias) {
+  if (alias[k]) continue;
+  const op = Object.entries(grafias[k]);
+  const total = op.reduce((x,o) => x + o[1], 0);
+  const conThe = op.filter(o => /^the\s/i.test(o[0])).reduce((x,o) => x + o[1], 0);
+  const usarThe = (conThe >= 2 && conThe >= total * 0.15) || conThe >= total * 0.5;   // 'The Prodigy' sí, 'The Billy Cobham' (1 de 5) no            // si varias tiendas lo escriben con 'The', va con 'The'
+  op.sort((a,b) => (usarThe ? (/^the\s/i.test(b[0]) - /^the\s/i.test(a[0])) : 0)
+    || (acentos(b[0]) - acentos(a[0]))          // 'Charly García' antes que 'Charly Garcia'
+    || (sigla(b[0]) - sigla(a[0]))              // 'AC/DC' antes que 'Ac/dc'
+    || (lindo(b[0]) - lindo(a[0]))
+    || (mayusc(b[0]) - mayusc(a[0]))            // 'The The' antes que 'The the'
+    || (b[1] - a[1]));
+  nombreDe[k] = op[0][0];
+}
+for (const k in alias) nombreDe[k] = nombreDe[alias[k]];
+limpios.forEach(d => { if (d.artista) d.artista = nombreDe[clave(d.artista)]; });
+
+/* ---------- 3. Juntar el mismo disco de distintas tiendas ---------- */
+const claveTitulo = t => clave(norm(t).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(vinilo|vinyl|lp|2lp|nuevo|importado|nacional|edicion|remaster(ed|izado)?|180 ?g(r|rs)?)\b/g,' '));
+const grupos = {}, LISTA = [];
+window.LISTA = LISTA;
+limpios.forEach(d => {
+  const k = d.artista ? clave(d.artista) + '|' + claveTitulo(d.titulo) : 'x|' + d.link;
+  let g = grupos[k];
+  if (!g) { g = grupos[k] = {id: k, artista: d.artista, titulo: d.titulo, portada: '', alt: '', ofertas: []}; LISTA.push(g); }
+  g.ofertas.push(d);
+  if (!g.portada && d.portada) { g.portada = d.portada; g.alt = d.alt || ''; }
+  else if (g.portada && !g.alt && d.portada && d.portada !== g.portada) g.alt = d.portada;
+  if (d.titulo.length < g.titulo.length && claveTitulo(d.titulo)) g.titulo = d.titulo;
+});
+LISTA.forEach((g,i) => {
+  g.ofertas.sort((a,b) => a.precio - b.precio);
+  g.tiendas = new Set(g.ofertas.map(o => o.tienda)).size;
+  g._s = norm(g.artista + ' ' + g.titulo + ' ' + g.ofertas.map(o => o.titulo + ' ' + o.formato).join(' '));
+  g._k = clave(g.artista);
+  g._az = (g.artista ? '0' : '1') + clave(g.artista) + ' ' + clave(g.titulo);
+  // mezcla del dia: cambia cada dia pero no cada vez que recargas
+  let h = 2166136261 ^ FECHA.length; for (const c of g._az + FECHA) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  g._mix = ((h >>> 0) / 4294967296) - (g.portada && g.artista ? 1 : 0) - (g.tiendas > 1 ? .25 : 0);
+});
+
+/* artistas para las sugerencias */
+const ARTISTAS = {};
+LISTA.forEach(g => { if (g.artista) { const a = ARTISTAS[g._k] ||= {nombre: g.artista, n: 0}; a.n++; } });
+const LISTA_ART = Object.entries(ARTISTAS).map(([k,v]) => ({k, nombre: v.nombre, n: v.n, s: norm(v.nombre)}));
+
+/* ---------- estado ---------- */
+let estado = 'Todo', artista = '', mostrar = PASO, filtrados = [], soloFavs = false;
+window.getFiltrados = () => filtrados;
+/* ---------- favoritos (se guardan en este navegador, sin cuenta) ---------- */
+const FKEY = 'mundovinilo_favoritos';
+let FAVS = {};
+try { FAVS = JSON.parse(localStorage.getItem(FKEY) || '{}') || {}; } catch (e) { FAVS = {}; }
+const guardarFavs = () => { try { localStorage.setItem(FKEY, JSON.stringify(FAVS)); } catch (e) {} };
+const foto = g => ({a: g.artista, t: g.titulo, min: g.ofertas[0].precio, ts: [...new Set(g.ofertas.map(o => o.tienda))]});
+function alternarFav(g){
+  if (FAVS[g.id]) delete FAVS[g.id]; else FAVS[g.id] = foto(g);
+  guardarFavs(); pintarEstado();
+}
+const pasa = o => estado === 'Todo' || (estado === 'Usados') === o.usado;
+
+function calcular(){
+  const q = norm($('q').value.trim());
+  const ord = $('orden').value;
+  filtrados = [];
+  for (const g of LISTA) {
+    if (soloFavs && !FAVS[g.id]) continue;
+    if (artista && g._k !== artista) continue;
+    if (q && !g._s.includes(q)) continue;
+    const of = g.ofertas.filter(pasa);
+    if (!of.length) continue;
+    filtrados.push({g, of, min: of[0].precio});
+  }
+  if (ord === 'bar') filtrados.sort((a,b) => a.min - b.min);
+  else if (ord === 'car') filtrados.sort((a,b) => b.min - a.min);
+  else if (ord === 'az' || artista || q) {
+    const qk = clave(q);
+    filtrados.sort((a,b) => (q && !artista ? ((b.g._k === qk) - (a.g._k === qk)) : 0) || a.g._az.localeCompare(b.g._az));
+  } else filtrados.sort((a,b) => a.g._mix - b.g._mix);
+}
+
+function tapaHTML(g, i, grande){
+  const p = PAL[i%8];
+  const img = g.portada ? '<img loading="lazy" src="'+esc(g.portada)+'" data-alt="'+esc(g.alt)+'" alt="" onload="tapaOk(this)" onerror="tapaMal(this)">' : '';
+  return '<div class="tapa" style="background:'+p[0]+'"><span class="cinta"></span><span class="nom" style="color:'+p[1]+'">'+esc(g.titulo)+'</span>'+img;
+}
+function pintar(){
+  const q = $('q').value.trim();
+  $('cuenta').textContent = filtrados.length.toLocaleString('es-AR') + (filtrados.length === 1 ? ' disco' : ' discos');
+  $('tituloLista').textContent = soloFavs ? 'Tus favoritos' : (!q && !artista && !$('orden').value) ? 'Destacados de hoy' : '';
+  $('grilla').innerHTML = filtrados.slice(0, mostrar).map((f, i) => {
+    const g = f.g, of = f.of;
+    const nuevos = of.some(o => !o.usado), usados = of.some(o => o.usado);
+    const sello = nuevos && usados ? ['Nuevo y usado','#111'] : usados ? ['Usado','#C0201A'] : ['Nuevo','#1F5C3A'];
+    const tiendas = new Set(of.map(o => o.tienda)).size;
+    const oferta = of.some(o => /oferta/i.test(o.etiqueta));
+    return '<div class="disco" role="button" tabindex="0" data-i="'+i+'" style="transform:rotate('+ROT[i%8]+'deg)">'
+      + tapaHTML(g, i)
+      + '<button type="button" class="fav'+(FAVS[g.id] ? ' on' : '')+'" data-i="'+i+'" aria-label="Guardar en favoritos">♥</button>'
+      + (tiendas > 1 ? '<span class="tiendas">En '+tiendas+' tiendas</span>' : '')
+      + '<span class="sello" style="color:'+sello[1]+';border-color:'+sello[1]+'">'+sello[0]+'</span></div>'
+      + '<span class="art">'+esc(g.artista || 'Varios')+'</span><span class="tit">'+esc(g.titulo)+'</span>'
+      + '<div class="pie"><span class="donde">→ '+esc(tiendas > 1 ? tiendas+' tiendas' : of[0].tienda)+'</span><span class="precio'+(oferta ? ' rebaja' : '')+'">'+(oferta ? '<small>oferta</small>' : of.length > 1 ? '<small>desde</small>' : '')+plata(f.min)+'</span></div></div>';
+  }).join('') || '<p class="vacio">' + (soloFavs && !Object.keys(FAVS).length ? 'Todavía no guardaste favoritos. Tocá el ♥ de cualquier disco y aparece acá.' : 'No encontramos nada con eso. Probá con otra forma de escribirlo o sacá algún filtro.') + '</p>';
+  $('mas').style.display = filtrados.length > mostrar ? '' : 'none';
+  $('mas').textContent = 'Ver más discos (' + (filtrados.length - mostrar).toLocaleString('es-AR') + ')';
+}
+function todo(){ mostrar = PASO; calcular(); pintar(); }
+
+/* ---------- ficha del disco ---------- */
+function abrirFicha(i){ const f = filtrados[i]; if (f) abrirGrupo(f.g, i); }
+window.abrirFicha = abrirFicha;
+function abrirGrupo(g, i){
+  const of = g.ofertas;
+  const ahorro = of.length > 1 ? of[of.length-1].precio - of[0].precio : 0;
+  $('ficha').innerHTML = '<div class="ficha"><button class="cerrar" type="button" aria-label="Cerrar" onclick="ficha.close()">×</button>'
+    + '<div>' + tapaHTML(g, i, true) + '</div></div>'
+    + '<div><h2>'+esc(g.artista || 'Varios')+'</h2><h3>'+esc(g.titulo)+'</h3>'
+    + '<button type="button" class="guardar'+(FAVS[g.id] ? ' on' : '')+'" id="guardar">'+(FAVS[g.id] ? '♥ En tus favoritos' : '♡ Guardar en favoritos')+'</button>'
+    + '<div class="ofertas"><p>'+(of.length > 1 ? 'Dónde está ('+of.length+')' : 'Dónde está')+'</p>'
+    + of.map((o, j) => {
+        const det = [o.usado ? 'Usado' : 'Nuevo', o.formato, o.etiqueta ? o.etiqueta.charAt(0) + o.etiqueta.slice(1).toLowerCase() : ''].filter(Boolean).join(' · ');
+        const planilla = /docs\.google|drive\.google/.test(o.link);
+        return '<div class="oferta'+(j === 0 && of.length > 1 ? ' mejor' : '')+'"><b>'+esc(o.tienda)+(j === 0 && of.length > 1 ? '<span class="mj">Más barato</span>' : '')+'</b>'
+          + '<span class="pr">'+plata(o.precio)+'</span><span class="det">'+esc(det)+(o.titulo !== g.titulo ? ' — '+esc(o.titulo) : '')+'</span>'
+          + '<a href="'+esc(o.link)+'" target="_blank" rel="noopener">'+(planilla ? 'Ver lista' : 'Ir a la tienda')+' →</a></div>';
+      }).join('')
+    + '</div>'
+    + (ahorro > 0 ? '<p class="aviso">Entre la más cara y la más barata hay '+plata(ahorro)+' de diferencia.</p>' : '')
+    + '<p class="aviso">Precio al '+esc(FECHA)+'. Confirmá en la tienda antes de ir.</p></div></div>';
+  $('ficha').showModal();
+  $('guardar').onclick = () => { alternarFav(g); $('guardar').classList.toggle('on', !!FAVS[g.id]); $('guardar').textContent = FAVS[g.id] ? '♥ En tus favoritos' : '♡ Guardar en favoritos'; pintar(); };
+}
+$('grilla').onclick = e => {
+  const h = e.target.closest('.fav');
+  if (h) { e.stopPropagation(); const f = filtrados[+h.dataset.i]; if (f) { alternarFav(f.g); h.classList.toggle('on', !!FAVS[f.g.id]); if (soloFavs) todo(); } return; }
+  const b = e.target.closest('.disco'); if (b) abrirFicha(+b.dataset.i);
+};
+$('grilla').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('disco')) { e.preventDefault(); abrirFicha(+e.target.dataset.i); } };
+$('ficha').onclick = e => { if (e.target === $('ficha')) $('ficha').close(); };
+
+/* ---------- sugerencias de artista ---------- */
+let selSug = -1, sugs = [];
+function mostrarSugs(){
+  const q = norm($('q').value.trim());
+  if (q.length < 2) { $('sugs').classList.remove('on'); sugs = []; return; }
+  sugs = LISTA_ART.filter(a => a.s.includes(q))
+    .sort((a,b) => (b.s.startsWith(q) - a.s.startsWith(q)) || (b.s.replace(/^the /,'').startsWith(q) - a.s.replace(/^the /,'').startsWith(q)) || (b.n - a.n))
+    .slice(0, 6);
+  selSug = -1;
+  if (!sugs.length) { $('sugs').classList.remove('on'); return; }
+  $('sugs').innerHTML = '<small>Artistas</small>' + sugs.map((a,i) => '<button type="button" data-i="'+i+'">'+esc(a.nombre)+'<span>'+a.n+' disco'+(a.n>1?'s':'')+'</span></button>').join('');
+  $('sugs').classList.add('on');
+}
+function elegirArtista(a){
+  artista = a.k; $('chipTxt').textContent = a.nombre; $('chip').classList.add('on');
+  $('q').value = ''; $('sugs').classList.remove('on'); todo();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+$('sugs').onmousedown = e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); elegirArtista(sugs[+b.dataset.i]); } };
+$('q').addEventListener('keydown', e => {
+  if (!$('sugs').classList.contains('on')) return;
+  const bs = [...$('sugs').querySelectorAll('button')];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); selSug = (selSug + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length;
+    bs.forEach((b,i) => b.classList.toggle('sel', i === selSug));
+  } else if (e.key === 'Enter' && selSug >= 0) { e.preventDefault(); elegirArtista(sugs[selSug]); }
+  else if (e.key === 'Escape') $('sugs').classList.remove('on');
+});
+$('q').addEventListener('blur', () => setTimeout(() => $('sugs').classList.remove('on'), 120));
+$('q').addEventListener('focus', mostrarSugs);
+let espera;
+$('q').oninput = () => { mostrarSugs(); clearTimeout(espera); espera = setTimeout(todo, 150); };
+$('chipX').onclick = () => { artista = ''; $('chip').classList.remove('on'); todo(); };
+
+/* ---------- portadas ---------- */
+window.tapaMal = function(im){ if (im.src.includes('-1024-1024.')) { im.src = im.src.replace('-1024-1024.', '-480-0.'); return; } const a = im.dataset.alt; if (a) { im.dataset.alt = ''; im.src = a; } else im.remove(); };
+window.tapaOk = function(im){ if (im.naturalWidth && im.naturalWidth < 300 && im.dataset.alt) tapaMal(im); };
+
+/* ---------- arranque ---------- */
+function pintarEstado(){
+  const n = Object.keys(FAVS).length;
+  $('estado').innerHTML = ['Todo','Nuevos','Usados'].map(e => '<button type="button" class="'+(e===estado?'on':'')+'">'+e+'</button>').join('')
+    + '<button type="button" class="favs'+(soloFavs?' on':'')+'">♥ '+(n ? n : '')+'</button>';
+  [...$('estado').children].forEach(b => b.onclick = () => {
+    if (b.classList.contains('favs')) { soloFavs = !soloFavs; }
+    else { estado = b.textContent; }
+    pintarEstado(); todo();
+  });
+}
+/* novedades de tus favoritos: comparo lo guardado con lo de hoy */
+function novedades(){
+  const items = [];
+  for (const id in FAVS) {
+    const f = FAVS[id], g = grupos[id];
+    const nombre = esc(f.a || 'Varios') + ' — ' + esc(f.t);
+    if (!g) { if (!f.agotado) items.push({id, txt: '<b>' + nombre + '</b> ya no está en ninguna tienda'}); continue; }
+    const min = g.ofertas[0].precio, ts = [...new Set(g.ofertas.map(o => o.tienda))];
+    const nuevas = ts.filter(t => !(f.ts || []).includes(t));
+    if (f.agotado) items.push({id, txt: '<b>' + nombre + '</b> volvió a aparecer en ' + esc(g.ofertas[0].tienda)});
+    else if (min < f.min) items.push({id, txt: '<b>' + nombre + '</b> bajó ' + plata(f.min - min) + ': ahora ' + plata(min) + ' en ' + esc(g.ofertas[0].tienda)});
+    else if (nuevas.length) items.push({id, txt: '<b>' + nombre + '</b> ahora también está en ' + esc(nuevas.join(', '))});
+  }
+  if (!items.length) { $('novedades').classList.remove('on'); return; }
+  $('novedades').innerHTML = '<h4>♥ Novedades de tus favoritos</h4>'
+    + items.map(x => '<button type="button" class="item" data-id="'+esc(x.id)+'">→ <span>'+x.txt+'</span></button>').join('')
+    + '<button type="button" class="listo">Listo, ya lo vi</button>';
+  $('novedades').classList.add('on');
+  $('novedades').onclick = e => {
+    const it = e.target.closest('.item');
+    if (it && grupos[it.dataset.id]) abrirGrupo(grupos[it.dataset.id], 0);
+    if (e.target.closest('.listo')) {
+      for (const id in FAVS) { if (grupos[id]) FAVS[id] = foto(grupos[id]); else FAVS[id].agotado = true; }
+      guardarFavs(); $('novedades').classList.remove('on');
+    }
+  };
+}
+$('orden').onchange = todo;
+$('mas').onclick = () => { mostrar += PASO; pintar(); };
+$('fecha').textContent = FECHA;
+pintarEstado(); novedades();
+const params = new URLSearchParams(location.search);
+if (params.get('q')) $('q').value = params.get('q');
+if (params.get('artista')) {
+  fetch('artistas.json').then(r => r.json()).then(m => {
+    const n = m[params.get('artista')];
+    const a = n && LISTA_ART.find(x => x.k === clave(n));
+    if (a) elegirArtista(a); else todo();
+  }).catch(() => todo());
+} else todo();
+}
+
+/* ---------- carga de datos: embebidos (archivo local) o desde datos.json (sitio publicado) ---------- */
+if (DATOS_EMBEBIDOS.length) iniciar(DATOS_EMBEBIDOS, FECHA_EMBEBIDA);
+else fetch('datos.json').then(r => r.json()).then(j => {
+  const T = j.tiendas;
+  iniciar(j.d.map(f => ({artista: f[0] || '', titulo: f[1] || '', formato: f[2] || '', precio: f[3], usado: !!f[4], etiqueta: f[5] || '',
+    tienda: T[f[6]], link: f[7] || '', portada: f[8] || '', alt: f[9] || ''})), j.fecha);
+}).catch(() => { document.getElementById('grilla').innerHTML = '<p class="vacio">No pudimos cargar los discos. Probá recargar la página.</p>'; });
+</script>
+</body>
+</html>
