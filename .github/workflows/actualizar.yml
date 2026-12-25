@@ -34,6 +34,9 @@ jobs:
       - name: Leer las tiendas y buscar portadas nuevas
         run: python actualizar.py --minutos-portadas 40
 
+      - name: Anotar los cambios de precio del dia
+        run: python historial.py
+
       - name: Armar el sitio
         env:
           SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
@@ -43,7 +46,7 @@ jobs:
         run: |
           git config user.name "mundovinilo-bot"
           git config user.email "mundovinilo-bot@users.noreply.github.com"
-          git add datos.json portadas_v2.json
+          git add datos.json portadas_v2.json historial/
           git commit -m "Datos del $(date +%d/%m/%Y)" || echo "Sin cambios"
           git push
 
