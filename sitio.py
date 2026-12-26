@@ -152,6 +152,96 @@ def juntar_alias(discos):
     return sorted((a, b, cuenta[a]) for a, b in destino.items() if a != b)
 
 
+UNION_SUELTA = {"the", "y", "and", "&", "de", "del", "la", "el", "los", "las", "con", "feat", "ft", "with", "vs"}
+
+def juntar_nombres_cortados(discos):
+    """'Selena' + 'Gomez Rare' -> 'Selena Gomez' + 'Rare': cuando el artista mas las primeras palabras del titulo
+    forman un artista que ya existe en otras tiendas, los junto."""
+    k_art = lambda a: re.sub(r"[^a-z0-9]+", " ", norm(a).replace("&", " ")).strip()
+    cuenta, tiendas, forma = Counter(), defaultdict(set), {}
+    for d in discos:
+        k = k_art(d["artista"])
+        if not k: continue
+        cuenta[k] += 1
+        tiendas[k].add(d["tienda"])
+        forma.setdefault(k, Counter())[d["artista"]] += 1
+    # artistas que en realidad son 'artista + pedazo del titulo' (ej. 'Doechii Alligator Bites Never' | 'Heal'):
+    # existe otro disco cuyo 'artista + titulo' empieza igual. Esos se arreglan al reves.
+    por_artista = defaultdict(list)
+    for d in discos:
+        por_artista[k_art(d["artista"])].append(k_art(d["titulo"]))
+    completos = defaultdict(set)
+    for a, ts in por_artista.items():
+        for t in ts:
+            completos[a].add(t)
+    falsos = {}
+    for k in list(cuenta):
+        w = k.split()
+        for n in range(1, len(w)):
+            corto = " ".join(w[:n])
+            if corto not in por_artista or cuenta[corto] < cuenta[k] or corto in UNION_SUELTA: continue
+            if cuenta[corto] < 3 or len(tiendas[corto]) < 2: continue          # el corto tiene que ser un artista de verdad
+            if len(corto) <= 3 or w[n] in {"y", "and", "e", "con", "with"}: continue   # 'Les ...', 'Pappo Y Hoy No Es Hoy'
+            pedazo = " ".join(w[n:])
+            # solo es 'artista falso' si se comio un pedazo claro del titulo: varias palabras, un numero,
+            # un 'The' suelto, o repite el nombre ('Danzig Danzig'); o si sus titulos quedaron de una palabra
+            titulos_cortos = all(len(t.split()) <= 1 for t in por_artista[k])
+            claro = (len(pedazo.split()) >= 3 or pedazo.isdigit() or pedazo in UNION_SUELTA
+                     or set(pedazo.split()) <= set(corto.split()) or (titulos_cortos and len(pedazo.split()) >= 2))
+            if not claro: continue
+            if any((pedazo + " " + t).strip() in completos[corto] or any(c.startswith(pedazo + " " + t) for c in completos[corto])
+                   for t in por_artista[k] if t):
+                falsos[k] = corto
+                break
+    def confiable(k, extra):
+        if k in falsos: return False
+        if cuenta[k] >= 3 or (cuenta[k] >= 2 and len(tiendas[k]) >= 2): return True
+        # nombre + apellido ('Selena' + 'Gomez'): alcanza con que exista una vez
+        return cuenta[k] >= 1 and len(extra.split()) == 1 and len(k.split()) == 2
+    cambios = Counter()
+    for d in discos:
+        a = k_art(d["artista"])
+        if a in falsos:
+            corto = falsos[a]
+            nuevo = forma[corto].most_common(1)[0][0]
+            n = len(corto.split())
+            palabras_art = d["artista"].split()
+            # devolverle al titulo las palabras que se habia comido el artista
+            sobrante = []
+            vistos = 0
+            for w in palabras_art:
+                if vistos >= n: sobrante.append(w)
+                elif k_art(w): vistos += 1
+            cambios[(d["artista"], nuevo)] += 1
+            d["artista"], d["titulo"] = nuevo, (" ".join(sobrante) + " " + d["titulo"]).strip()
+    for d in discos:
+        a = k_art(d["artista"])
+        palabras = d["titulo"].split()
+        # cada palabra del titulo con su forma normalizada (las que no tienen letras no cuentan)
+        normal = [k_art(w) for w in palabras]
+        mejor = None
+        for k in (4, 3, 2, 1):
+            idx = [i for i, w in enumerate(normal) if w][:k]
+            if len(idx) < k or idx[-1] >= len(palabras) - 1:
+                continue
+            extra = " ".join(normal[i] for i in idx)
+            cand = (a + " " + extra).strip() if a else extra
+            if cand == a or not confiable(cand, extra): continue
+            if normal[idx[-1]] in UNION_SUELTA: continue           # 'Beatles The'
+            if set(extra.split()) <= set(a.split()): continue         # 'Danzig Danzig'
+            if cuenta.get(a, 0) > cuenta[cand] * 3 and len(tiendas.get(a, ())) > len(tiendas[cand]):
+                continue                                              # 'Charly Garcia' es mas grande que el duo
+            mejor = (cand, idx[-1])
+            break
+        if not mejor: continue
+        cand, ult = mejor
+        resto = " ".join(palabras[ult + 1:]).lstrip(" -–—,:/").strip()
+        if not resto or k_art(resto.split()[0]) in {"y", "and", "e", ""}: continue    # 'Intimo' + 'y Extremo': era el titulo
+        nuevo = forma[cand].most_common(1)[0][0]
+        cambios[(d["artista"], nuevo)] += 1
+        d["artista"], d["titulo"] = nuevo, resto
+    return cambios
+
 def agrupar(discos):
     grupos = {}
     for d in discos:
@@ -356,6 +446,9 @@ def main():
     discos = [d for d in crudos if d.get("precio", 0) >= 3000 and not ACCESORIO.search(d.get("artista", "") + " " + d.get("titulo", ""))]
     for d in discos:
         d["artista_original"] = d.get("artista", "")
+    unificar_artistas(discos)
+    cortados = juntar_nombres_cortados(discos)
+    print(f"Nombres cortados arreglados: {sum(cortados.values())}")
     unificar_artistas(discos)
     cambios = juntar_alias(discos)
     print(f"Artistas unidos por alias: {len(cambios)}")
