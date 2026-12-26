@@ -273,7 +273,8 @@ def completar_titulos_cortados(discos):
 def agrupar(discos):
     grupos = {}
     for d in discos:
-        k = (clave(d["artista"]) + "|" + clave_titulo(d["titulo"])) if d["artista"] else "x|" + d["link"]
+        # sin espacios: 'F-1 Trillion' = 'F1 Trillion', 'AC/DC' = 'ACDC', 'Vol.2' = 'Vol 2'
+        k = (clave(d["artista"]).replace(" ", "") + "|" + clave_titulo(d["titulo"]).replace(" ", "")) if d["artista"] else "x|" + d["link"]
         g = grupos.setdefault(k, {"artista": d["artista"], "titulo": d["titulo"], "portada": "", "ofertas": []})
         g["ofertas"].append(d)
         if not g["portada"] and d.get("portada"):
