@@ -43,10 +43,10 @@ header p{margin:0;max-width:380px;font-size:14px;line-height:1.5}
 .orden{margin-left:auto;padding-right:10px}
 .titulo-lista{font:22px 'Anton',sans-serif;text-transform:uppercase;margin:4px 0 -6px}
 
-.grilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:40px 28px}
+.grilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:36px 24px}
 .disco{display:flex;flex-direction:column;gap:8px;cursor:pointer;background:none;border:none;padding:0;text-align:left;transition:transform .15s}
 .disco:hover{transform:rotate(0deg) translateY(-4px)!important}
-.disco:hover .art{color:#C0201A}
+.disco:hover .tit{color:#C0201A}
 .tapa{position:relative;aspect-ratio:1/1;border:3px solid #111;overflow:hidden;display:flex;align-items:flex-start;padding:14px;width:100%}
 .tapa img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tapa .nom{font:24px/1.05 'Anton',sans-serif;text-transform:uppercase;margin-top:12px;overflow:hidden;max-height:85%;padding-right:40px}
@@ -54,12 +54,14 @@ header p{margin:0;max-width:380px;font-size:14px;line-height:1.5}
 .sello{position:absolute;bottom:10px;right:10px;background:#FFFDF7;font-weight:700;font-size:12px;padding:3px 8px;transform:rotate(-6deg);text-transform:uppercase;z-index:2;border:2px solid}
 .tag{position:absolute;top:12px;left:10px;background:#C0201A;color:#fff;font-weight:700;font-size:11px;padding:3px 6px;transform:rotate(-4deg);text-transform:uppercase;z-index:2}
 .tiendas{position:absolute;bottom:10px;left:10px;background:#F2C230;color:#111;font-weight:700;font-size:11px;padding:3px 6px;transform:rotate(3deg);text-transform:uppercase;z-index:2;border:2px solid #111}
-.art{font-weight:700;font-size:16px;line-height:1.25}
-.tit{font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.pie{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin-top:2px}
-.pie .donde{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.precio{font-weight:700;background:#111;color:#ECE6DA;padding:2px 6px;white-space:nowrap}
-.precio small{font-weight:400;font-size:11px;margin-right:3px}
+.art{font-size:14px;line-height:1.3;color:#3a3733}
+.tit{font:21px/1.05 'Anton',sans-serif;text-transform:uppercase;letter-spacing:.01em;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pie{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;margin-top:4px;color:#5E5A52}
+.pie .donde{white-space:nowrap}
+.pie{flex-wrap:wrap}
+.grilla .tiendas{display:none}
+.precio{font:19px/1 'Anton',sans-serif;background:#111;color:#ECE6DA;padding:6px 9px 5px;white-space:nowrap;letter-spacing:.02em}
+.precio small{font:400 11px 'Courier Prime',monospace;margin-right:5px;letter-spacing:0;vertical-align:2px}
 .precio.rebaja{background:#C0201A;color:#fff}
 #mas{align-self:center;height:56px;padding:0 32px;border:3px solid #111;background:#111;color:#ECE6DA;font:20px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer}
 .vacio{grid-column:1/-1;font-size:16px}
@@ -139,7 +141,8 @@ dialog::backdrop{background:rgba(17,17,17,.6)}
   .nuevo-ing{font-size:9px;padding:2px 4px;top:6px;left:6px}
   .antes{font-size:11px}
   .fav{width:30px;height:30px;font-size:16px;top:5px;right:5px}
-  .art{font-size:14px}.tit{font-size:13px}
+  .art{font-size:12px}.tit{font-size:17px}
+  .precio{font-size:16px;padding:5px 7px 4px}
   .pie{flex-direction:column;align-items:flex-start;gap:4px;font-size:12px}
   .pie .donde{max-width:100%}
   .ficha{grid-template-columns:1fr;padding:18px;gap:16px}
@@ -343,8 +346,8 @@ function pintar(){
       + '<button type="button" class="fav'+(FAVS[g.id] ? ' on' : '')+'" data-i="'+i+'" aria-label="Guardar en favoritos">♥</button>'
       + (tiendas > 1 ? '<span class="tiendas">En '+tiendas+' tiendas</span>' : '')
       + '<span class="sello" style="color:'+sello[1]+';border-color:'+sello[1]+'">'+sello[0]+'</span></div></div>'
-      + '<span class="art">'+esc(g.artista || 'Varios')+'</span><span class="tit">'+esc(g.titulo)+'</span>'
-      + '<div class="pie"><span class="donde">→ '+esc(tiendas > 1 ? tiendas+' tiendas' : of[0].tienda)+'</span><span class="precios">'+(bajo && bajo === ofMin ? '<span class="antes">'+plata(bajo.antes)+'</span>' : '')+'<span class="precio'+(oferta || (bajo && bajo === ofMin) ? ' rebaja' : '')+'">'+(bajo && bajo === ofMin ? '<small>bajó</small>' : oferta ? '<small>oferta</small>' : of.length > 1 ? '<small>desde</small>' : '')+plata(f.min)+'</span></span></div></div>';
+      + '<span class="tit">'+esc(g.titulo)+'</span><span class="art">'+esc(g.artista || 'Varios')+'</span>'
+      + '<div class="pie"><span class="donde">'+esc(tiendas > 1 ? 'En '+tiendas+' tiendas' : of[0].tienda)+'</span><span class="precios">'+(bajo && bajo === ofMin ? '<span class="antes">'+plata(bajo.antes)+'</span>' : '')+'<span class="precio'+(oferta || (bajo && bajo === ofMin) ? ' rebaja' : '')+'">'+(bajo && bajo === ofMin ? '<small>bajó</small>' : oferta ? '<small>oferta</small>' : of.length > 1 ? '<small>desde</small>' : '')+plata(f.min)+'</span></span></div></div>';
   }).join('') || '<p class="vacio">' + (soloFavs && !Object.keys(FAVS).length ? 'Todavía no guardaste favoritos. Tocá el ♥ de cualquier disco y aparece acá.' : 'No encontramos nada con eso. Probá con otra forma de escribirlo o sacá algún filtro.') + '</p>';
   $('mas').style.display = filtrados.length > mostrar ? '' : 'none';
   $('mas').textContent = 'Ver más discos (' + (filtrados.length - mostrar).toLocaleString('es-AR') + ')';
