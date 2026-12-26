@@ -693,18 +693,25 @@ def separar_con_conocidos(discos, conocidos, solo_conocidos=False):
     conocidos = sorted({c.strip() for c in conocidos if c and len(c.strip()) > 1}, key=len, reverse=True)
     idx = collections.defaultdict(list)
     for c in conocidos:
-        idx[c.split()[0].lower()].append(c)
+        idx[c.split()[0].lower()].append((c, c))
+        # muchas tiendas escriben 'DEAD WEATHER' en vez de 'The Dead Weather': lo busco tambien sin el 'The'
+        m = re.match(r"(?i)the\s+(.+)", c)
+        if m and len(m.group(1)) > 3:
+            idx[m.group(1).split()[0].lower()].append((m.group(1), c))
+    for k in idx:
+        idx[k].sort(key=lambda t: len(t[0]), reverse=True)
     respaldo = armar_separador([d["nombre"] for d in discos])
     for d in discos:
         n = d.pop("nombre")
-        art = None
-        for c in idx.get(n.split()[0].lower() if n.split() else "", []):
-            if n.lower().startswith(c.lower() + " ") and len(n) > len(c) + 1:
-                if re.match(r"\s*(&|/|\+)", n[len(c):]):
+        art = tit = None
+        for texto, nombre in idx.get(n.split()[0].lower() if n.split() else "", []):
+            if n.lower().startswith(texto.lower() + " ") and len(n) > len(texto) + 1:
+                if re.match(r"\s*(&|/|\+)", n[len(texto):]):
                     continue          # 'Charly Garcia & Sting ...': el artista sigue, no cortar aca
-                art = n[:len(c)]; break
+                art = nombre if nombre.lower() != texto.lower() else n[:len(texto)]
+                tit = n[len(texto):].strip(); break
         if art:
-            tit = n[len(art):].strip()
+            pass
         elif solo_conocidos:
             art, tit = "", n
         else:
