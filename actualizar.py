@@ -743,6 +743,65 @@ def leer_cueva():
         time.sleep(0.4)
     return discos
 
+def leer_discosdeoro():
+    """Discos de Oro (Bajo de San Isidro): WooCommerce, categoria 'Vinilos'. Nombres 'Artista – Titulo (formato)';
+    nuevo o usado viene como categoria ('Nuevo' / 'Usado')."""
+    base = "https://discosdeoro.com"
+    r = get(f"{base}/wp-json/wc/store/v1/products/categories", params={"per_page": 100})
+    try:
+        cat = next(c["id"] for c in r.json() if BeautifulSoup(c.get("name", ""), "html.parser").get_text().strip().lower() == "vinilos")
+    except (AttributeError, ValueError, TypeError, StopIteration):
+        print("  Discos de Oro: no encontre la categoria Vinilos.")
+        return []
+    discos, pagina, total = [], 1, None
+    while pagina < 100:
+        r = get(f"{base}/wp-json/wc/store/v1/products", params={"per_page": 100, "page": pagina, "category": cat})
+        if r is None or r.status_code != 200:
+            if total and pagina <= total:
+                raise RuntimeError(f"Discos de Oro se corto en la pagina {pagina} de {total}")
+            break
+        try:
+            items = r.json()
+        except ValueError:
+            if pagina > 1: raise RuntimeError("Discos de Oro devolvio algo raro a mitad de camino")
+            break
+        if total is None:
+            try: total = int(r.headers.get("X-WP-TotalPages", 0)) or None
+            except ValueError: total = None
+        if not isinstance(items, list) or not items:
+            break
+        for p in items:
+            if not p.get("is_in_stock", True) or p.get("is_purchasable") is False:
+                continue
+            nombre = BeautifulSoup(p.get("name", ""), "html.parser").get_text().strip()
+            cats = [BeautifulSoup(c.get("name", ""), "html.parser").get_text().strip() for c in p.get("categories", [])]
+            pr = p.get("prices", {})
+            try:
+                precio = int(pr.get("price", 0)) // (10 ** int(pr.get("currency_minor_unit", 0)))
+            except (TypeError, ValueError):
+                continue
+            if not precio or precio < 1000:
+                continue
+            formato = []
+            m = re.search(r"\(([^)]*)\)\s*$", nombre)
+            if m and re.search(r"(?i)lp|vinilo|edici|color|box|limit|7|12|180|deluxe|gatefold", m.group(1)):
+                formato.append(m.group(1).strip())
+                nombre = nombre[:m.start()].strip()
+            for c in cats:
+                if re.match(r'7"|7”|10"|10”|12” \(Maxis\)', c.replace("&#8221;", "”")):
+                    formato.append(c.split(" ")[0].replace("”", '"'))
+            partes = re.split(r"\s+[–—-]\s+", nombre, maxsplit=1)
+            if len(partes) != 2:
+                continue
+            img = (p.get("images") or [{}])[0]
+            discos.append({"artista": partes[0].strip(), "titulo": partes[1].strip(), "formato": " · ".join(formato),
+                           "precio": precio, "usado": "Usado" in cats and "Nuevo" not in cats,
+                           "etiqueta": "OFERTA" if p.get("on_sale") else "", "tienda": "Discos de Oro",
+                           "link": p.get("permalink", base), "portada": img.get("src") or img.get("thumbnail") or ""})
+        pagina += 1
+        time.sleep(0.5)
+    return discos
+
 def leer_guilles():
     """Guilles: el listado carga con JavaScript, asi que leo el sitemap publico y la pagina de cada disco."""
     base = "https://www.guilles.com.ar"
@@ -1117,11 +1176,11 @@ def main():
     ap.add_argument("--limite", type=int, default=0, help="buscar portadas solo para N discos (para probar)")
     ap.add_argument("--sin-portadas", action="store_true", help="no buscar portadas nuevas (usa las ya encontradas)")
     ap.add_argument("--minutos-portadas", type=int, default=0, help="tope de minutos para buscar portadas (0 = sin tope)")
-    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles,jarana,abraxas,cueva", help="cuales volver a leer (las demas se toman de la corrida anterior)")
+    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles,jarana,abraxas,cueva,discosdeoro", help="cuales volver a leer (las demas se toman de la corrida anterior)")
     a = ap.parse_args()
     quiero = {t.strip().lower() for t in a.tiendas.split(",")}
     resumen = []
-    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música", "jarana": "Jarana Records", "abraxas": "Abraxas Discos", "cueva": "La Cueva Musical"}
+    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música", "jarana": "Jarana Records", "abraxas": "Abraxas Discos", "cueva": "La Cueva Musical", "discosdeoro": "Discos de Oro"}
     anteriores = json.loads(SALIDA_JSON.read_text(encoding="utf-8")) if SALIDA_JSON.exists() else []
 
     def tienda(nombre, funcion):
@@ -1174,6 +1233,7 @@ def main():
     jar = tienda("jarana", leer_jarana)
     abr = tienda("abraxas", leer_abraxas)
     cue = tienda("cueva", leer_cueva)
+    oro = tienda("discosdeoro", leer_discosdeoro)
     conocidos = [d["artista"] for d in ins + vad + exi + gui + ani + exl + msm + jar if d.get("artista")]
     if man and "nombre" in man[0]:
         man = separar_con_conocidos(man, conocidos)
@@ -1201,7 +1261,7 @@ def main():
         ajustar_a_conocidos(gui, [d["artista"] for d in ins + vad + exi + man + ani + exl + msm])
     if yen and any(d["artista"] for d in yen):
         dar_vuelta_apellidos(yen, conocidos + [d["artista"] for d in man])
-    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef + jar + abr + cue
+    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef + jar + abr + cue + oro
     for d in discos:
         d.pop("autor", None); d.pop("oferta", None)
     # los que siguen sin artista (por ej. de corridas anteriores): solo si empiezan con un artista conocido

@@ -351,6 +351,7 @@ SITIOS_TIENDA = {
     "Jarana Records": "https://catalogo.jaranarecords.com.ar",
     "Abraxas Discos": "https://abraxasdiscos.com.ar",
     "La Cueva Musical": "https://lacuevamusical.com.ar",
+    "Discos de Oro": "https://discosdeoro.com",
 }
 
 def leer_config():
