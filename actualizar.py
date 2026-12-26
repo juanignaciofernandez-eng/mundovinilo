@@ -556,6 +556,124 @@ def leer_jarana():
         time.sleep(0.5)
     return discos
 
+ESTADO_RE = re.compile(r"\b(M|NM|M-|EX\+?|VG\+{0,2}|G\+?)\s*/\s*(M|NM|M-|EX\+?|VG\+{0,2}|G\+?)\b|\b(M|NM|EX\+?|VG\+{0,2})\b")
+ORIGEN_RE = re.compile(r"\b(Arg|UK|US|USA|EU|Jap|Japon|Ger|Bra|Bras|Esp|Ita|Fra|Can|Hol|Mex)\b\.?", re.I)
+
+def leer_abraxas():
+    """Abraxas Discos (Galeria 5ta Avenida): WooCommerce, solo la categoria VINILOS.
+    El nombre viene 'Titulo Artista' (el artista al final) y el estado en la descripcion ('Arg EX/EX')."""
+    base = "https://abraxasdiscos.com.ar"
+    r = get(f"{base}/wp-json/wc/store/v1/products/categories", params={"per_page": 100})
+    cat = None
+    try:
+        cat = next((c["id"] for c in r.json() if re.search(r"vinil", c.get("name", ""), re.I)), None)
+    except (AttributeError, ValueError, TypeError):
+        pass
+    if not cat:
+        print("  Abraxas: no encontre la categoria de vinilos.")
+        return []
+    discos, pagina, total = [], 1, None
+    while pagina < 100:
+        r = get(f"{base}/wp-json/wc/store/v1/products", params={"per_page": 100, "page": pagina, "category": cat})
+        if r is None or r.status_code != 200:
+            if total and pagina <= total:
+                raise RuntimeError(f"Abraxas se corto en la pagina {pagina} de {total}")
+            break
+        try:
+            items = r.json()
+        except ValueError:
+            if pagina > 1: raise RuntimeError("Abraxas devolvio algo raro a mitad de camino")
+            break
+        if total is None:
+            try: total = int(r.headers.get("X-WP-TotalPages", 0)) or None
+            except ValueError: total = None
+        if not items:
+            break
+        for p in items:
+            if not p.get("is_in_stock", True):
+                continue
+            nombre = BeautifulSoup(p.get("name", ""), "html.parser").get_text(" ").strip()
+            if re.search(r"\sCD(\s+doble)?\s", nombre) and not re.search(r"(?i)vinii?lo", nombre):
+                continue                                   # CD colado en la categoria de vinilos
+            extra = []
+            m_sep = re.search(r"(?i)[\s-]+vinii?los?(\s+doble)?(\s+12[″\"])?\s*", nombre)
+            m_dash = re.search(r"\s*[–-]\s+", nombre)
+            artista = titulo = ""
+            if m_sep and m_sep.start() > 0:
+                titulo, artista = nombre[:m_sep.start()], nombre[m_sep.end():]
+                if m_sep.group(1): extra.append("Doble")
+                if m_sep.group(2): extra.append('12"')
+            elif m_dash:
+                titulo, artista = nombre[:m_dash.start()], nombre[m_dash.end():]
+            artista = re.sub(r"\s*\(ex [^)]*\)", "", artista).strip(" -–,")
+            titulo = titulo.strip(" -–,")
+            desc = BeautifulSoup((p.get("short_description") or "") + " " + (p.get("description") or ""), "html.parser").get_text(" ")
+            pr = p.get("prices", {})
+            try:
+                precio = int(pr.get("price", 0)) // (10 ** int(pr.get("currency_minor_unit", 0)))
+            except (TypeError, ValueError):
+                continue
+            if not precio:
+                continue
+            nuevo = bool(re.search(r"\b(nuevo|sellado|sealed)\b", desc + " " + nombre, re.I))
+            m = ESTADO_RE.search(desc)
+            estado = (m.group(0).replace(" ", "") if m else "")
+            org = ORIGEN_RE.search(desc)
+            formato = " · ".join(x for x in extra + [org.group(1).capitalize() if org else "", f"estado {estado}" if estado and not nuevo else ""] if x)
+            img = (p.get("images") or [{}])[0]
+            d = {"artista": artista, "titulo": titulo or artista} if artista else {"nombre": nombre}
+            if artista and re.fullmatch(r"(?i)idem|id\.?", artista):
+                d = {"artista": titulo, "titulo": titulo}
+            if artista and re.fullmatch(r"(?i)soundtrack|banda de sonido|ost", artista):
+                d = {"artista": "Soundtrack", "titulo": titulo}
+            discos.append({**d, "formato": formato, "precio": precio,
+                           "usado": not nuevo, "etiqueta": "OFERTA" if p.get("on_sale") else "", "tienda": "Abraxas Discos",
+                           "link": p.get("permalink", base), "portada": img.get("src") or img.get("thumbnail") or ""})
+        pagina += 1
+        time.sleep(0.5)
+    return discos
+
+def separar_por_final(discos, conocidos):
+    """Para tiendas que ponen 'TITULO ARTISTA' (el artista al final): busca el artista conocido mas largo al final.
+    Si no lo conoce ninguna otra tienda, prueba con nombres de pila ('First Take Roberta Flack')."""
+    nz = lambda t: _norm((t or "").replace("&", " and "))
+    finales = sorted({c.strip(" ,;-") for c in conocidos if c and len(c.strip()) > 2}, key=len, reverse=True)
+    por_ultima = collections.defaultdict(list)
+    for c in finales:
+        for variante in {c, re.sub(r"(?i)^the\s+", "", c)}:
+            v = nz(variante)
+            if v:
+                por_ultima[v.split()[-1]].append((v, c))
+    for k in por_ultima:
+        por_ultima[k].sort(key=lambda t: len(t[0]), reverse=True)
+    for d in discos:
+        n = d.pop("nombre", "").strip(" ,;-")
+        w = n.split()
+        nn = nz(n)
+        art, tit = "", n
+        for v, c in por_ultima.get(nn.split()[-1] if nn else "", []):
+            if nn == v:
+                art, tit = c, c; break
+            if nn.endswith(" " + v):
+                # cuantas palabras del nombre original ocupa el artista
+                for k in range(1, len(w)):
+                    if nz(" ".join(w[-k:])) == v:
+                        art, tit = c, " ".join(w[:-k]).strip(" -,"); break
+                if art: break
+        if not art and len(w) >= 3:
+            for k in (3, 2):                                   # '... Maria Elena Walsh', '... Roberta Flack'
+                if len(w) > k and w[-k].lower().strip(".,") in NOMBRES:
+                    art, tit = " ".join(w[-k:]), " ".join(w[:-k]).strip(" -,"); break
+        if not art:
+            mitad = len(w) // 2                                 # 'Boston Boston', 'Soda Stereo Soda Stereo'
+            if len(w) % 2 == 0 and nz(" ".join(w[:mitad])) == nz(" ".join(w[mitad:])):
+                art = tit = " ".join(w[mitad:])
+        tit = re.sub(r"(?i)\s+the$", "", (tit or n).strip())           # 'Zenyatta Mondatta The' (Police)
+        conocido = art in finales
+        d["artista"] = art.strip(" ,;-") if conocido else titulo_lindo(art.strip(" ,;-"))
+        d["titulo"] = titulo_lindo(tit)
+    return discos
+
 def leer_guilles():
     """Guilles: el listado carga con JavaScript, asi que leo el sitemap publico y la pagina de cada disco."""
     base = "https://www.guilles.com.ar"
@@ -930,11 +1048,11 @@ def main():
     ap.add_argument("--limite", type=int, default=0, help="buscar portadas solo para N discos (para probar)")
     ap.add_argument("--sin-portadas", action="store_true", help="no buscar portadas nuevas (usa las ya encontradas)")
     ap.add_argument("--minutos-portadas", type=int, default=0, help="tope de minutos para buscar portadas (0 = sin tope)")
-    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles,jarana", help="cuales volver a leer (las demas se toman de la corrida anterior)")
+    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles,jarana,abraxas", help="cuales volver a leer (las demas se toman de la corrida anterior)")
     a = ap.parse_args()
     quiero = {t.strip().lower() for t in a.tiendas.split(",")}
     resumen = []
-    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música", "jarana": "Jarana Records"}
+    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música", "jarana": "Jarana Records", "abraxas": "Abraxas Discos"}
     anteriores = json.loads(SALIDA_JSON.read_text(encoding="utf-8")) if SALIDA_JSON.exists() else []
 
     def tienda(nombre, funcion):
@@ -976,6 +1094,7 @@ def main():
     yen = tienda("yenny", leer_yenny)
     lef = tienda("lef", leer_lef)
     jar = tienda("jarana", leer_jarana)
+    abr = tienda("abraxas", leer_abraxas)
     conocidos = [d["artista"] for d in ins + vad + exi + gui + ani + exl + msm + jar if d.get("artista")]
     if man and "nombre" in man[0]:
         man = separar_con_conocidos(man, conocidos)
@@ -987,11 +1106,15 @@ def main():
         separar_con_conocidos(sueltos, conocidos + [d["artista"] for d in man])
     if lef:
         corregir_invertidos(lef, conocidos + [d["artista"] for d in man])
+    sueltos_abr = [d for d in abr if "nombre" in d]
+    if sueltos_abr:
+        separar_por_final(sueltos_abr, conocidos + [d["artista"] for d in man + lef + yen if d.get("artista")])
+    abr[:] = [d for d in abr if d.get("artista")]
     if gui:
         ajustar_a_conocidos(gui, [d["artista"] for d in ins + vad + exi + man + ani + exl + msm])
     if yen and any(d["artista"] for d in yen):
         dar_vuelta_apellidos(yen, conocidos + [d["artista"] for d in man])
-    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef + jar
+    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef + jar + abr
     for d in discos:
         d.pop("autor", None); d.pop("oferta", None)
     # los que siguen sin artista (por ej. de corridas anteriores): solo si empiezan con un artista conocido

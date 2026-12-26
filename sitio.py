@@ -231,6 +231,7 @@ SITIOS_TIENDA = {
     "LEF Casa de Música": "https://lefcasademusica.com",
     "Guilles": "https://www.guilles.com.ar",
     "Jarana Records": "https://catalogo.jaranarecords.com.ar",
+    "Abraxas Discos": "https://abraxasdiscos.com.ar",
 }
 
 def leer_config():
