@@ -32,7 +32,7 @@ def main():
     for d in discos:
         if d.get("link") and d.get("precio"):
             # Insomnio no tiene pagina por disco: su link es la planilla, asi que uso artista+titulo
-            clave = d["link"] if "docs.google" not in d["link"] else f'insomnio|{d["artista"]}|{d["titulo"]}|{d.get("formato","")}'
+            clave = d["link"] if "docs.google" not in d["link"] else f'insomnio|{d["artista"]}|{d["titulo"]}'
             actual[clave] = {"tienda": d["tienda"], "artista": d.get("artista", ""), "titulo": d.get("titulo", ""),
                              "usado": 1 if d.get("usado") else 0, "precio": int(d["precio"]), "link": d["link"]}
     anterior = json.loads(ULTIMO.read_text(encoding="utf-8")) if ULTIMO.exists() else {}

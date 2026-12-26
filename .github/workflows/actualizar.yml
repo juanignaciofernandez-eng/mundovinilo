@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "23 8 * * *"      # todos los dias 5:23 de la mañana (hora Argentina)
   workflow_dispatch:           # boton "Run workflow" para correrlo a mano
+    inputs:
+      solo_publicar:
+        description: "Solo publicar (no vuelve a leer las tiendas, tarda 2 minutos)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -32,9 +37,11 @@ jobs:
         run: pip install requests beautifulsoup4 openpyxl
 
       - name: Leer las tiendas y buscar portadas nuevas
+        if: ${{ !inputs.solo_publicar }}
         run: python actualizar.py --minutos-portadas 40
 
       - name: Anotar los cambios de precio del dia
+        if: ${{ !inputs.solo_publicar }}
         run: python historial.py
 
       - name: Armar el sitio
@@ -50,6 +57,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
       - name: Guardar los datos de hoy en el repo
+        if: ${{ !inputs.solo_publicar }}
         continue-on-error: true
         run: |
           git config user.name "mundovinilo-bot"

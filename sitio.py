@@ -10,7 +10,7 @@ Arma el sitio publicable de MundoVinilo a partir de datos.json:
 Uso:  python sitio.py
 La direccion del sitio se toma de la variable SITIO_URL (la pone GitHub Actions).
 """
-import json, os, re, time, unicodedata, html, shutil
+import csv, datetime, json, os, re, time, unicodedata, html, shutil
 from collections import defaultdict, Counter
 from pathlib import Path
 
@@ -182,10 +182,38 @@ EXTRA_CSS = """
 """
 
 
+def novedades_del_historial(dias=7):
+    """Lee historial/eventos.csv: que discos entraron y cuales bajaron de precio en los ultimos dias."""
+    arch = CARPETA / "historial" / "eventos.csv"
+    if not arch.exists():
+        return {}, {}
+    with arch.open(encoding="utf-8") as f:
+        filas = list(csv.DictReader(f))
+    if not filas:
+        return {}, {}
+    primera = min(r["fecha"] for r in filas)              # el primer dia todo es "alta": no cuenta como novedad
+    desde = (datetime.date.today() - datetime.timedelta(days=dias)).isoformat()
+    ingresos, antes = {}, {}
+    for r in filas:
+        if r["fecha"] <= primera or r["fecha"] < desde:
+            continue
+        clave = r["link"] if "docs.google" not in r["link"] else f'insomnio|{r["artista"]}|{r["titulo"]}'
+        if r["evento"] == "alta":
+            ingresos[clave] = r["fecha"]
+        elif r["evento"] == "precio" and r["precio"] and r["precio_anterior"]:
+            if int(r["precio"]) < int(r["precio_anterior"]):
+                antes[clave] = max(int(r["precio_anterior"]), antes.get(clave, 0))
+            else:
+                antes.pop(clave, None)                    # si despues volvio a subir, ya no es rebaja
+    return ingresos, antes
+
+
 def main():
     crudos = json.loads((CARPETA / "datos.json").read_text(encoding="utf-8"))
     fecha = time.strftime("%d/%m/%Y")
     discos = [d for d in crudos if d.get("precio", 0) >= 3000 and not ACCESORIO.search(d.get("artista", "") + " " + d.get("titulo", ""))]
+    for d in discos:
+        d["artista_original"] = d.get("artista", "")
     unificar_artistas(discos)
 
     if SALIDA.exists():
@@ -195,8 +223,17 @@ def main():
     # 1. datos compactos: lista de tiendas + filas cortas (sin repetir nombres de campos)
     tiendas = sorted({d["tienda"] for d in discos})
     ti = {t: i for i, t in enumerate(tiendas)}
-    filas = [[d["artista"], d["titulo"], d.get("formato", ""), int(d["precio"]), 1 if d.get("usado") else 0,
-              d.get("etiqueta", ""), ti[d["tienda"]], d["link"], d.get("portada", ""), d.get("alt", "")] for d in discos]
+    ingresos, antes = novedades_del_historial()
+    def k_hist(d):
+        return d["link"] if "docs.google" not in d["link"] else f'insomnio|{d.get("artista_original", d["artista"])}|{d["titulo"]}'
+    filas = []
+    for d in discos:
+        k = k_hist(d)
+        previo = antes.get(k, 0)
+        filas.append([d["artista"], d["titulo"], d.get("formato", ""), int(d["precio"]), 1 if d.get("usado") else 0,
+                      d.get("etiqueta", ""), ti[d["tienda"]], d["link"], d.get("portada", ""), d.get("alt", ""),
+                      ingresos.get(k, ""), previo if previo > int(d["precio"]) else ""])
+    print(f"Novedades: {sum(1 for f in filas if f[10])} recien llegados, {sum(1 for f in filas if f[11])} bajaron de precio.")
     for f in filas:                       # sacar campos vacios del final
         while f and f[-1] in ("", None):
             f.pop()

@@ -36,7 +36,8 @@ header p{margin:0;max-width:380px;font-size:14px;line-height:1.5}
 .chip{display:none;align-items:center;gap:10px;height:44px;padding:0 6px 0 14px;background:#C0201A;color:#fff;font:18px 'Anton',sans-serif;text-transform:uppercase}
 .chip.on{display:inline-flex}
 .chip button{width:32px;height:32px;border:none;background:#fff;color:#C0201A;font:700 22px/1 'Courier Prime',monospace;cursor:pointer}
-.estado{display:flex;gap:6px}
+.estado{display:flex;gap:6px;flex-wrap:wrap}
+.estado button{white-space:nowrap}
 .estado button,.orden{height:44px;padding:0 14px;border:3px solid #111;background:#FFFDF7;font:16px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer;border-radius:0}
 .estado button.on{background:#111;color:#ECE6DA}
 .orden{margin-left:auto;padding-right:10px}
@@ -78,6 +79,24 @@ footer a{text-decoration:underline}
 .ficha .guardar{margin:-6px 0 16px;height:40px;padding:0 14px;border:3px solid #C0201A;background:#FFFDF7;color:#C0201A;font:16px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer}
 .ficha .guardar.on{background:#C0201A;color:#fff}
 .disco:focus-visible{outline:3px solid #C0201A;outline-offset:4px}
+.disco{position:relative}
+.funda{position:relative}
+.lp{position:absolute;top:4%;left:4%;width:92%;aspect-ratio:1/1;border-radius:50%;z-index:0;transition:transform .35s ease;
+  background:radial-gradient(circle,#C0201A 0 15%,#111 15.5% 17%,#1b1b1b 17.5% 30%,#111 30.5% 31%,#1d1d1d 31.5% 45%,#111 45.5% 46%,#1b1b1b 46.5% 60%,#111 60.5% 61%,#1d1d1d 61.5% 100%);
+  box-shadow:0 0 0 2px #111}
+.lp::after{content:'';position:absolute;inset:48.5%;border-radius:50%;background:#ECE6DA}
+.funda .tapa{z-index:1}
+@media (hover:hover){.disco:hover .lp{transform:translateX(26%) rotate(40deg)}}
+.filtros select.fprecio{margin-left:0}
+.estado button.rapido.on{background:#2E5E9E;border-color:#2E5E9E;color:#fff}
+.nuevo-ing{position:absolute;top:10px;left:10px;z-index:2;background:#2E5E9E;color:#fff;font-weight:700;font-size:11px;padding:3px 6px;transform:rotate(-4deg);text-transform:uppercase}
+.antes{font-size:12px;text-decoration:line-through;color:#5E5A52;white-space:nowrap}
+.pie .precios{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.oferta .antes{grid-column:2;text-align:right;font-size:13px}
+.acciones{display:flex;gap:8px;flex-wrap:wrap;margin:-6px 0 16px}
+.acciones .guardar{margin:0}
+.compartir{height:40px;padding:0 14px;border:3px solid #111;background:#FFFDF7;font:16px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer}
+.aviso-copiado{font-size:13px;color:#1F5C3A;align-self:center}
 
 /* ficha */
 dialog{border:3px solid #111;padding:0;max-width:760px;width:calc(100% - 32px);background:#ECE6DA;color:#111}
@@ -107,6 +126,9 @@ dialog::backdrop{background:rgba(17,17,17,.6)}
   .buscar b{min-width:0;height:52px;font-size:15px;padding:0 10px}
   .estado button,.orden{height:40px;padding:0 10px;font-size:14px}
   .orden{margin-left:0;flex:1}
+  .filtros select.fprecio{flex:1}
+  .estado{flex-wrap:wrap}
+  .tiendas{display:none}
   .grilla{grid-template-columns:repeat(2,1fr);gap:26px 14px}
   .tapa{padding:8px;border-width:2px}
   .tapa .nom{font-size:16px;margin-top:10px;padding-right:30px}
@@ -114,6 +136,8 @@ dialog::backdrop{background:rgba(17,17,17,.6)}
   .sello{font-size:10px;padding:2px 5px;bottom:6px;right:6px}
   .tiendas,.tag{font-size:9px;padding:2px 4px}
   .tiendas{bottom:6px;left:6px}
+  .nuevo-ing{font-size:9px;padding:2px 4px;top:6px;left:6px}
+  .antes{font-size:11px}
   .fav{width:30px;height:30px;font-size:16px;top:5px;right:5px}
   .art{font-size:14px}.tit{font-size:13px}
   .pie{flex-direction:column;align-items:flex-start;gap:4px;font-size:12px}
@@ -141,6 +165,14 @@ dialog::backdrop{background:rgba(17,17,17,.6)}
 <div class="filtros">
   <span class="chip" id="chip"><span id="chipTxt"></span><button type="button" id="chipX" aria-label="Quitar artista">×</button></span>
   <div class="estado" id="estado"></div>
+  <select id="precio" class="orden fprecio" aria-label="Precio máximo">
+    <option value="">Cualquier precio</option>
+    <option value="40000">Hasta $ 40.000</option>
+    <option value="60000">Hasta $ 60.000</option>
+    <option value="80000">Hasta $ 80.000</option>
+    <option value="120000">Hasta $ 120.000</option>
+    <option value="120001">Más de $ 120.000</option>
+  </select>
   <select id="orden" class="orden" aria-label="Ordenar">
     <option value="">Destacados</option>
     <option value="az">Artista A–Z</option>
@@ -240,13 +272,14 @@ LISTA.forEach((g,i) => {
   g._mix = ((h >>> 0) / 4294967296) - (g.portada && g.artista ? 1 : 0) - (g.tiendas > 1 ? .25 : 0);
 });
 
+const HAY_NUEVOS = limpios.some(d => d.ingreso), HAY_BAJAS = limpios.some(d => d.antes > d.precio);
 /* artistas para las sugerencias */
 const ARTISTAS = {};
 LISTA.forEach(g => { if (g.artista) { const a = ARTISTAS[g._k] ||= {nombre: g.artista, n: 0}; a.n++; } });
 const LISTA_ART = Object.entries(ARTISTAS).map(([k,v]) => ({k, nombre: v.nombre, n: v.n, s: norm(v.nombre)}));
 
 /* ---------- estado ---------- */
-let estado = 'Todo', artista = '', mostrar = PASO, filtrados = [], soloFavs = false;
+let estado = 'Todo', artista = '', mostrar = PASO, filtrados = [], soloFavs = false, rapido = '';
 window.getFiltrados = () => filtrados;
 /* ---------- favoritos (se guardan en este navegador, sin cuenta) ---------- */
 const FKEY = 'mundovinilo_favoritos';
@@ -268,11 +301,17 @@ function calcular(){
     if (soloFavs && !FAVS[g.id]) continue;
     if (artista && g._k !== artista) continue;
     if (q && !g._s.includes(q)) continue;
-    const of = g.ofertas.filter(pasa);
+    const pmax = +$('precio').value;
+    let of = g.ofertas.filter(pasa);
+    if (pmax) of = of.filter(o => pmax > 120000 ? o.precio > 120000 : o.precio <= pmax);
+    if (rapido === 'nuevos') of = of.filter(o => o.ingreso);
+    if (rapido === 'bajas') of = of.filter(o => o.antes > o.precio);
     if (!of.length) continue;
     filtrados.push({g, of, min: of[0].precio});
   }
-  if (ord === 'bar') filtrados.sort((a,b) => a.min - b.min);
+  if (rapido === 'nuevos' && !ord) filtrados.sort((a,b) => (b.of[0].ingreso || '').localeCompare(a.of[0].ingreso || '') || a.g._mix - b.g._mix);
+  else if (rapido === 'bajas' && !ord) filtrados.sort((a,b) => (b.of[0].antes - b.of[0].precio) / b.of[0].antes - (a.of[0].antes - a.of[0].precio) / a.of[0].antes);
+  else if (ord === 'bar') filtrados.sort((a,b) => a.min - b.min);
   else if (ord === 'car') filtrados.sort((a,b) => b.min - a.min);
   else if (ord === 'az' || artista || q) {
     const qk = clave(q);
@@ -288,20 +327,24 @@ function tapaHTML(g, i, grande){
 function pintar(){
   const q = $('q').value.trim();
   $('cuenta').textContent = filtrados.length.toLocaleString('es-AR') + (filtrados.length === 1 ? ' disco' : ' discos');
-  $('tituloLista').textContent = soloFavs ? 'Tus favoritos' : (!q && !artista && !$('orden').value) ? 'Destacados de hoy' : '';
+  $('tituloLista').textContent = soloFavs ? 'Tus favoritos' : rapido === 'nuevos' ? 'Recién llegados (última semana)' : rapido === 'bajas' ? 'Bajaron de precio (última semana)' : (!q && !artista && !$('orden').value) ? 'Destacados de hoy' : '';
   $('grilla').innerHTML = filtrados.slice(0, mostrar).map((f, i) => {
     const g = f.g, of = f.of;
     const nuevos = of.some(o => !o.usado), usados = of.some(o => o.usado);
     const sello = nuevos && usados ? ['Nuevo y usado','#111'] : usados ? ['Usado','#C0201A'] : ['Nuevo','#1F5C3A'];
     const tiendas = new Set(of.map(o => o.tienda)).size;
     const oferta = of.some(o => /oferta/i.test(o.etiqueta));
+    const ofMin = of[0];
+    const bajo = of.find(o => o.antes > o.precio);
+    const llego = of.some(o => o.ingreso);
     return '<div class="disco" role="button" tabindex="0" data-i="'+i+'" style="transform:rotate('+ROT[i%8]+'deg)">'
-      + tapaHTML(g, i)
+      + '<div class="funda"><span class="lp"></span>' + tapaHTML(g, i)
+      + (llego ? '<span class="nuevo-ing">Recién llegado</span>' : '')
       + '<button type="button" class="fav'+(FAVS[g.id] ? ' on' : '')+'" data-i="'+i+'" aria-label="Guardar en favoritos">♥</button>'
       + (tiendas > 1 ? '<span class="tiendas">En '+tiendas+' tiendas</span>' : '')
-      + '<span class="sello" style="color:'+sello[1]+';border-color:'+sello[1]+'">'+sello[0]+'</span></div>'
+      + '<span class="sello" style="color:'+sello[1]+';border-color:'+sello[1]+'">'+sello[0]+'</span></div></div>'
       + '<span class="art">'+esc(g.artista || 'Varios')+'</span><span class="tit">'+esc(g.titulo)+'</span>'
-      + '<div class="pie"><span class="donde">→ '+esc(tiendas > 1 ? tiendas+' tiendas' : of[0].tienda)+'</span><span class="precio'+(oferta ? ' rebaja' : '')+'">'+(oferta ? '<small>oferta</small>' : of.length > 1 ? '<small>desde</small>' : '')+plata(f.min)+'</span></div></div>';
+      + '<div class="pie"><span class="donde">→ '+esc(tiendas > 1 ? tiendas+' tiendas' : of[0].tienda)+'</span><span class="precios">'+(bajo && bajo === ofMin ? '<span class="antes">'+plata(bajo.antes)+'</span>' : '')+'<span class="precio'+(oferta || (bajo && bajo === ofMin) ? ' rebaja' : '')+'">'+(bajo && bajo === ofMin ? '<small>bajó</small>' : oferta ? '<small>oferta</small>' : of.length > 1 ? '<small>desde</small>' : '')+plata(f.min)+'</span></span></div></div>';
   }).join('') || '<p class="vacio">' + (soloFavs && !Object.keys(FAVS).length ? 'Todavía no guardaste favoritos. Tocá el ♥ de cualquier disco y aparece acá.' : 'No encontramos nada con eso. Probá con otra forma de escribirlo o sacá algún filtro.') + '</p>';
   $('mas').style.display = filtrados.length > mostrar ? '' : 'none';
   $('mas').textContent = 'Ver más discos (' + (filtrados.length - mostrar).toLocaleString('es-AR') + ')';
@@ -317,19 +360,26 @@ function abrirGrupo(g, i){
   $('ficha').innerHTML = '<div class="ficha"><button class="cerrar" type="button" aria-label="Cerrar" onclick="ficha.close()">×</button>'
     + '<div>' + tapaHTML(g, i, true) + '</div></div>'
     + '<div><h2>'+esc(g.artista || 'Varios')+'</h2><h3>'+esc(g.titulo)+'</h3>'
-    + '<button type="button" class="guardar'+(FAVS[g.id] ? ' on' : '')+'" id="guardar">'+(FAVS[g.id] ? '♥ En tus favoritos' : '♡ Guardar en favoritos')+'</button>'
+    + '<div class="acciones"><button type="button" class="guardar'+(FAVS[g.id] ? ' on' : '')+'" id="guardar">'+(FAVS[g.id] ? '♥ En tus favoritos' : '♡ Guardar en favoritos')+'</button>'
+    + '<button type="button" class="compartir" id="compartir">Compartir</button><span class="aviso-copiado" id="copiado"></span></div>'
     + '<div class="ofertas"><p>'+(of.length > 1 ? 'Dónde está ('+of.length+')' : 'Dónde está')+'</p>'
     + of.map((o, j) => {
         const det = [o.usado ? 'Usado' : 'Nuevo', o.formato, o.etiqueta ? o.etiqueta.charAt(0) + o.etiqueta.slice(1).toLowerCase() : ''].filter(Boolean).join(' · ');
         const planilla = /docs\.google|drive\.google/.test(o.link);
         return '<div class="oferta'+(j === 0 && of.length > 1 ? ' mejor' : '')+'"><b>'+esc(o.tienda)+(j === 0 && of.length > 1 ? '<span class="mj">Más barato</span>' : '')+'</b>'
-          + '<span class="pr">'+plata(o.precio)+'</span><span class="det">'+esc(det)+(o.titulo !== g.titulo ? ' — '+esc(o.titulo) : '')+'</span>'
+          + '<span class="pr">'+plata(o.precio)+'</span>'+(o.antes > o.precio ? '<span class="antes">antes '+plata(o.antes)+'</span>' : '')+'<span class="det">'+esc(det)+(o.titulo !== g.titulo ? ' — '+esc(o.titulo) : '')+'</span>'
           + '<a href="'+esc(o.link)+'" target="_blank" rel="noopener">'+(planilla ? 'Ver lista' : 'Ir a la tienda')+' →</a></div>';
       }).join('')
     + '</div>'
     + (ahorro > 0 ? '<p class="aviso">Entre la más cara y la más barata hay '+plata(ahorro)+' de diferencia.</p>' : '')
     + '<p class="aviso">Precio al '+esc(FECHA)+'. Confirmá en la tienda antes de ir.</p></div></div>';
   $('ficha').showModal();
+  $('compartir').onclick = async () => {
+    const url = location.origin + location.pathname + '?disco=' + encodeURIComponent(g.id);
+    const texto = (g.artista ? g.artista + ' – ' : '') + g.titulo + ': desde ' + plata(g.ofertas[0].precio) + ' en MundoVinilo';
+    try { if (navigator.share) { await navigator.share({title: texto, text: texto, url}); return; } } catch (e) { return; }
+    try { await navigator.clipboard.writeText(url); $('copiado').textContent = 'Link copiado'; } catch (e) { prompt('Copiá el link:', url); }
+  };
   $('guardar').onclick = () => { alternarFav(g); $('guardar').classList.toggle('on', !!FAVS[g.id]); $('guardar').textContent = FAVS[g.id] ? '♥ En tus favoritos' : '♡ Guardar en favoritos'; pintar(); };
 }
 $('grilla').onclick = e => {
@@ -382,9 +432,12 @@ window.tapaOk = function(im){ if (im.naturalWidth && im.naturalWidth < 300 && im
 function pintarEstado(){
   const n = Object.keys(FAVS).length;
   $('estado').innerHTML = ['Todo','Nuevos','Usados'].map(e => '<button type="button" class="'+(e===estado?'on':'')+'">'+e+'</button>').join('')
-    + '<button type="button" class="favs'+(soloFavs?' on':'')+'">♥ '+(n ? n : '')+'</button>';
+    + '<button type="button" class="favs'+(soloFavs?' on':'')+'">♥ '+(n ? n : '')+'</button>'
+    + (HAY_NUEVOS ? '<button type="button" class="rapido'+(rapido==='nuevos'?' on':'')+'" data-r="nuevos">Recién llegados</button>' : '')
+    + (HAY_BAJAS ? '<button type="button" class="rapido'+(rapido==='bajas'?' on':'')+'" data-r="bajas">Bajaron</button>' : '');
   [...$('estado').children].forEach(b => b.onclick = () => {
     if (b.classList.contains('favs')) { soloFavs = !soloFavs; }
+    else if (b.dataset.r) { rapido = rapido === b.dataset.r ? '' : b.dataset.r; }
     else { estado = b.textContent; }
     pintarEstado(); todo();
   });
@@ -417,11 +470,15 @@ function novedades(){
   };
 }
 $('orden').onchange = todo;
+$('precio').onchange = todo;
+/* cargar mas discos solo al llegar al final */
+if ('IntersectionObserver' in window) new IntersectionObserver(es => { if (es[0].isIntersecting && $('mas').style.display !== 'none') { mostrar += PASO; pintar(); } }, {rootMargin: '600px'}).observe($('mas'));
 $('mas').onclick = () => { mostrar += PASO; pintar(); };
 $('fecha').textContent = FECHA;
 pintarEstado(); novedades();
 const params = new URLSearchParams(location.search);
 if (params.get('q')) $('q').value = params.get('q');
+if (params.get('disco') && grupos[params.get('disco')]) setTimeout(() => abrirGrupo(grupos[params.get('disco')], 0), 0);
 if (params.get('artista')) {
   fetch('artistas.json').then(r => r.json()).then(m => {
     const n = m[params.get('artista')];
@@ -436,7 +493,7 @@ if (DATOS_EMBEBIDOS.length) iniciar(DATOS_EMBEBIDOS, FECHA_EMBEBIDA);
 else fetch('datos.json').then(r => r.json()).then(j => {
   const T = j.tiendas;
   iniciar(j.d.map(f => ({artista: f[0] || '', titulo: f[1] || '', formato: f[2] || '', precio: f[3], usado: !!f[4], etiqueta: f[5] || '',
-    tienda: T[f[6]], link: f[7] || '', portada: f[8] || '', alt: f[9] || ''})), j.fecha);
+    tienda: T[f[6]], link: f[7] || '', portada: f[8] || '', alt: f[9] || '', ingreso: f[10] || '', antes: f[11] || 0})), j.fecha);
 }).catch(() => { document.getElementById('grilla').innerHTML = '<p class="vacio">No pudimos cargar los discos. Probá recargar la página.</p>'; });
 </script>
 </body>
