@@ -17,6 +17,7 @@ from pathlib import Path
 CARPETA = Path(__file__).parent
 SALIDA = CARPETA / "sitio"
 URL = os.environ.get("SITIO_URL", "").rstrip("/")
+TIENDAS_ORDEN, CONTACTO = [], ""
 ACCESORIO = re.compile(r"\b(p[uú]as?|agujas?|c[aá]psulas?|stylus|slipmat|tocadiscos|giradiscos|cepillo|limpiador)\b", re.I)
 
 
@@ -139,24 +140,71 @@ def pagina_artista(nombre, s, grupos, fecha, vecinos):
             f'<div class="tapa" style="background:{p[0]}"><span class="cinta"></span><span class="nom" style="color:{p[1]}">{e(g["titulo"])}</span>{img}</div>'
             f'<h2 class="tit2">{e(g["titulo"])}</h2><div class="ofilas">{filas}</div></article>')
     otros = "".join(f'<a href="../{e(v[1])}/">{e(v[0])}</a>' for v in vecinos)
-    canon = f'<link rel="canonical" href="{URL}/artista/{s}/">' if URL else ""
+    url_pag = f"{URL}/artista/{s}/" if URL else ""
     return f"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{e(titulo)}</title><meta name="description" content="{e(desc)}">{canon}
-<meta property="og:title" content="{e(titulo)}"><meta property="og:description" content="{e(desc)}">
-{f'<meta property="og:image" content="{e(grupos[0]["portada"])}">' if grupos[0]["portada"] else ''}
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../../estilos.css"></head>
+<html lang="es"><head>{cabeza(titulo, desc, "../../", url_pag, grupos[0]["portada"])}</head>
 <body><div class="wrap">
-<header><a href="../../" class="logo-chico">MundoVinilo</a></header>
+<header class="top"><a href="../../" class="logo-chico">MundoVinilo</a>{menu("../../")}</header>
 <div><h1 class="h1-artista">Vinilos de {e(nombre)}</h1>
 <p class="bajada">{len(grupos)} disco{'s' if len(grupos) > 1 else ''} en {len(tiendas)} disquería{'s' if len(tiendas) > 1 else ''} de Buenos Aires · desde {plata(minimo)} · actualizado el {e(fecha)}</p>
 <a class="volver" href="../../?artista={e(s)}">Ver en el buscador →</a></div>
 <div class="grilla">{''.join(tarjetas)}</div>
 <nav class="otros"><p>Otros artistas</p>{otros}</nav>
-<footer>Precios al {e(fecha)}. Pueden haber cambiado: confirmá en cada tienda. <a href="../../">MundoVinilo</a> junta lo que hay en las disquerías de Buenos Aires.</footer>
+{pie("../../", TIENDAS_ORDEN, fecha, CONTACTO)}
 </div></body></html>"""
+
+
+SITIOS_TIENDA = {
+    "Maniac Records": "https://www.maniacrecords.com.ar",
+    "Insomnio Discos": "https://docs.google.com/spreadsheets/d/1FS_xBceVVUJxUxmBKtEIr_kcojcQP2L6/htmlview",
+    "Muzik Saved My Life": "https://muziksavedmylife.com",
+    "Exit Music Records": "https://www.exitmusicrecords.com.ar",
+    "Exiles Records": "https://www.exilesrecords.com",
+    "Vader Records": "https://www.vaderrecords.com.ar",
+    "Animals Records": "https://www.animalsrecords.com.ar",
+    "Yenny / El Ateneo": "https://www.yenny-elateneo.com",
+    "LEF Casa de Música": "https://lefcasademusica.com",
+    "Guilles": "https://www.guilles.com.ar",
+}
+
+def leer_config():
+    try:
+        return json.loads((CARPETA / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+def menu(base):
+    return (f'<nav class="menu"><a href="{base}">Buscar</a><a href="{base}artista/">Artistas</a>'
+            f'<a href="{base}tiendas/">Tiendas</a></nav>')
+
+def pie(base, tiendas, fecha, contacto):
+    lista = "".join(f'<a href="{e(SITIOS_TIENDA.get(t, "#"))}" target="_blank" rel="noopener">{e(t)}</a>' for t in tiendas)
+    mail = (f'<p>¿Tenés una disquería y querés aparecer, o encontraste un error? Escribime a '
+            f'<a href="mailto:{e(contacto)}">{e(contacto)}</a>.</p>') if contacto else \
+           '<p>¿Tenés una disquería y querés aparecer, o encontraste un error? Muy pronto va a haber un mail de contacto acá.</p>'
+    return f"""<footer class="pie-sitio">
+<div class="pie-cols">
+  <div class="pie-marca"><b>MundoVinilo</b><p>Lo que hay en las disquerías de Buenos Aires, todo junto. Un proyecto de un coleccionista que se cansó de abrir diez pestañas para encontrar un disco.</p></div>
+  <div><h5>Explorar</h5><a href="{base}">Buscador</a><a href="{base}artista/">Todos los artistas</a><a href="{base}tiendas/">Las tiendas</a></div>
+  <div><h5>Tiendas</h5>{lista}</div>
+  <div><h5>Contacto</h5>{mail}</div>
+</div>
+<div class="pie-legal">Precios actualizados el <span class="pie-fecha">{e(fecha)}</span>, tal como los publica cada tienda. Pueden cambiar: confirmá siempre antes de comprar. MundoVinilo no vende discos ni cobra comisión; cuando vas a una tienda, comprás directo con ella. © {time.strftime("%Y")} MundoVinilo · Hecho en Buenos Aires.</div>
+</footer>"""
+
+def cabeza(titulo, desc, base, url_pagina="", imagen=""):
+    img = imagen or (f"{URL}/og.png" if URL else f"{base}og.png")
+    canon = f'<link rel="canonical" href="{e(url_pagina)}">' if url_pagina else ""
+    return f"""<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(titulo)}</title><meta name="description" content="{e(desc)}">{canon}
+<meta property="og:type" content="website"><meta property="og:site_name" content="MundoVinilo">
+<meta property="og:title" content="{e(titulo)}"><meta property="og:description" content="{e(desc)}"><meta property="og:image" content="{e(img)}">
+<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#ECE6DA">
+<link rel="icon" href="{base}favicon.svg" type="image/svg+xml"><link rel="icon" href="{base}favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="{base}apple-touch-icon.png"><link rel="manifest" href="{base}site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{base}estilos.css">"""
 
 
 EXTRA_CSS = """
@@ -179,6 +227,30 @@ EXTRA_CSS = """
 .letra h2{width:100%;margin:0;font:30px 'Anton',sans-serif;border-bottom:3px solid #111}
 .letra a:hover{color:#C0201A}
 .letra small{color:#5E5A52}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.menu{display:flex;gap:6px 18px;flex-wrap:wrap;font:15px 'Anton',sans-serif;text-transform:uppercase;letter-spacing:.03em}
+.menu a{border-bottom:3px solid transparent;padding-bottom:2px}
+.menu a:hover{border-color:#C0201A}
+.pie-sitio{border-top:3px solid #111;padding-top:26px;margin-top:20px;font-size:13px;line-height:1.55}
+.pie-cols{display:grid;grid-template-columns:1.4fr 1fr 1.2fr 1.3fr;gap:24px}
+.pie-sitio .pie-cols a{display:block;margin:3px 0;text-decoration:none}
+.pie-cols a:hover{color:#C0201A}
+.pie-cols p{margin:6px 0 0}
+.pie-sitio .pie-cols p a{display:inline;text-decoration:underline}
+.pie-marca b{font:26px 'Anton',sans-serif;text-transform:uppercase}
+.pie-sitio h5{margin:0 0 6px;font:16px 'Anton',sans-serif;text-transform:uppercase;letter-spacing:.04em}
+.pie-legal{margin-top:24px;padding-top:14px;border-top:1px solid #C9C1B1;color:#5E5A52;font-size:12px}
+.texto{max-width:680px;font-size:16px;line-height:1.65}
+.texto h2{font:26px 'Anton',sans-serif;text-transform:uppercase;margin:30px 0 6px}
+.texto a{text-decoration:underline}
+.tiendas-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.tienda-card{border:3px solid #111;background:#FFFDF7;padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.tienda-card h2{margin:0;font:26px 'Anton',sans-serif;text-transform:uppercase}
+.tienda-card .num{font-size:14px;color:#3a3733}
+.tienda-card .num b{font:22px 'Anton',sans-serif;color:#111}
+.tienda-card a.ir{align-self:flex-start;margin-top:6px;background:#111;color:#ECE6DA;padding:8px 12px;font:15px 'Anton',sans-serif;text-transform:uppercase}
+.tienda-card a.ir:hover{background:#C0201A}
+@media (max-width:760px){.pie-cols{grid-template-columns:1fr 1fr}.pie-marca,.pie-cols>div:last-child{grid-column:1/-1}}
 """
 
 
@@ -209,6 +281,8 @@ def novedades_del_historial(dias=7):
 
 
 def main():
+    global TIENDAS_ORDEN, CONTACTO
+    CONTACTO = (leer_config().get("contacto") or "").strip()
     crudos = json.loads((CARPETA / "datos.json").read_text(encoding="utf-8"))
     fecha = time.strftime("%d/%m/%Y")
     discos = [d for d in crudos if d.get("precio", 0) >= 3000 and not ACCESORIO.search(d.get("artista", "") + " " + d.get("titulo", ""))]
@@ -222,6 +296,8 @@ def main():
 
     # 1. datos compactos: lista de tiendas + filas cortas (sin repetir nombres de campos)
     tiendas = sorted({d["tienda"] for d in discos})
+    conteo = Counter(d["tienda"] for d in discos)
+    TIENDAS_ORDEN = sorted(tiendas, key=lambda t: -conteo[t])
     ti = {t: i for i, t in enumerate(tiendas)}
     ingresos, antes = novedades_del_historial()
     def k_hist(d):
@@ -243,7 +319,14 @@ def main():
     # 2. pagina principal y estilos
     plantilla = (CARPETA / "plantilla.html").read_text(encoding="utf-8")
     (SALIDA / "estilos.css").write_text(estilos_de(plantilla) + EXTRA_CSS, encoding="utf-8")
-    (SALIDA / "index.html").write_text(plantilla.replace("__FECHA__", fecha), encoding="utf-8")
+    principal = (plantilla.replace("__FECHA__", fecha)
+                 .replace("<!--__MENU__-->", menu(""))
+                 .replace("<!--__PIE__-->", pie("", TIENDAS_ORDEN, fecha, CONTACTO))
+                 .replace("__OG_IMAGEN__", f"{URL}/og.png" if URL else "og.png")
+                 .replace("/*__EXTRA_CSS__*/", EXTRA_CSS))
+    (SALIDA / "index.html").write_text(principal, encoding="utf-8")
+    for a in (CARPETA / "assets").glob("*"):
+        shutil.copy(a, SALIDA / a.name)
 
     # 3. una pagina por artista
     por_artista = defaultdict(list)
@@ -272,16 +355,40 @@ def main():
         f'<a href="{e(slugs[n])}/">{e(n)} <small>{len(por_artista[n])}</small></a>' for n in letras[l]) + "</section>"
         for l in sorted(letras, key=lambda x: (x == "#", x)))
     (SALIDA / "artista" / "index.html").write_text(f"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Todos los artistas con vinilos en disquerías de Buenos Aires | MundoVinilo</title>
-<meta name="description" content="{len(nombres)} artistas con vinilos a la venta en disquerías de Buenos Aires. Elegí uno y compará precios entre tiendas.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../estilos.css"></head>
-<body><div class="wrap"><header><a href="../" class="logo-chico">MundoVinilo</a></header>
+<html lang="es"><head>{cabeza("Todos los artistas con vinilos en disquerías de Buenos Aires | MundoVinilo",
+    f"{len(nombres)} artistas con vinilos a la venta en disquerías de Buenos Aires. Elegí uno y compará precios entre tiendas.", "../", f"{URL}/artista/" if URL else "")}</head>
+<body><div class="wrap"><header class="top"><a href="../" class="logo-chico">MundoVinilo</a>{menu("../")}</header>
 <h1 class="h1-artista">Todos los artistas</h1><p class="bajada">{len(nombres)} artistas con vinilos en las disquerías de Buenos Aires · actualizado el {e(fecha)}</p>
 <div class="letras">{bloques}</div>
-<footer><a href="../">Volver al buscador</a></footer></div></body></html>""", encoding="utf-8")
+{pie("../", TIENDAS_ORDEN, fecha, CONTACTO)}</div></body></html>""", encoding="utf-8")
+
+    # las tiendas
+    tarjetas = []
+    for t in TIENDAS_ORDEN:
+        ds = [d for d in discos if d["tienda"] == t]
+        usados = sum(1 for d in ds if d.get("usado"))
+        tipo = "Nuevos y usados" if 0 < usados < len(ds) else ("Usados" if usados else "Nuevos")
+        planilla = "docs.google" in SITIOS_TIENDA.get(t, "")
+        tarjetas.append(f'<article class="tienda-card"><h2>{e(t)}</h2>'
+                        f'<span class="num"><b>{len(ds):,}</b> vinilos hoy · {tipo}</span>'.replace(",", ".")
+                        + f'<span class="num">Desde {plata(min(d["precio"] for d in ds))}</span>'
+                        f'<a class="ir" href="{e(SITIOS_TIENDA.get(t, "#"))}" target="_blank" rel="noopener">{"Ver su lista" if planilla else "Ir a su tienda"} →</a></article>')
+    (SALIDA / "tiendas").mkdir()
+    (SALIDA / "tiendas" / "index.html").write_text(f"""<!doctype html>
+<html lang="es"><head>{cabeza("Las disquerías | MundoVinilo", f"Las {len(TIENDAS_ORDEN)} disquerías de Buenos Aires que junta MundoVinilo, con cuántos vinilos tiene cada una hoy.", "../", f"{URL}/tiendas/" if URL else "")}</head>
+<body><div class="wrap"><header class="top"><a href="../" class="logo-chico">MundoVinilo</a>{menu("../")}</header>
+<h1 class="h1-artista">Las tiendas</h1><p class="bajada">{len(TIENDAS_ORDEN)} disquerías de Buenos Aires, {len(discos):,} vinilos a la venta hoy.</p>
+<div class="tiendas-lista">{''.join(tarjetas)}</div>
+<p class="bajada">¿Falta tu disquería favorita? Avisame y la sumo.</p>
+{pie("../", TIENDAS_ORDEN, fecha, CONTACTO)}</div></body></html>""".replace(f"{len(discos):,}", f"{len(discos):,}".replace(",", ".")), encoding="utf-8")
+
+    (SALIDA / "404.html").write_text(f"""<!doctype html>
+<html lang="es"><head>{cabeza("No encontramos esta página | MundoVinilo", "Esta página no existe.", (URL + "/") if URL else "/")}</head>
+<body><div class="wrap"><header class="top"><a href="{(URL + "/") if URL else "/"}" class="logo-chico">MundoVinilo</a></header>
+<h1 class="h1-artista">Este disco no está en la batea</h1>
+<p class="bajada">La página que buscás no existe o cambió de lugar. Puede que el disco se haya vendido.</p>
+<a class="volver" href="{(URL + "/") if URL else "/"}">Volver al buscador →</a>
+</div></body></html>""", encoding="utf-8")
 
     # indice para que la pagina principal traduzca ?artista=slug
     (SALIDA / "artistas.json").write_text(json.dumps({slugs[n]: n for n in nombres}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -289,7 +396,7 @@ def main():
     # 4. para Google
     if URL:
         hoy = time.strftime("%Y-%m-%d")
-        urls = [f"{URL}/", f"{URL}/artista/"] + [f"{URL}/artista/{slugs[n]}/" for n in nombres]
+        urls = [f"{URL}/", f"{URL}/artista/", f"{URL}/tiendas/"] + [f"{URL}/artista/{slugs[n]}/" for n in nombres]
         (SALIDA / "sitemap.xml").write_text(
             '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
             + "\n".join(f"<url><loc>{u}</loc><lastmod>{hoy}</lastmod></url>" for u in urls) + "\n</urlset>\n", encoding="utf-8")

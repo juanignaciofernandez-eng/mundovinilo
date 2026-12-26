@@ -8,6 +8,10 @@
 <meta property="og:title" content="MundoVinilo · Vinilos en disquerías de Buenos Aires">
 <meta property="og:description" content="Lo que hay en las disquerías de Buenos Aires, todo junto. Si un disco está en varias tiendas, te mostramos dónde sale menos.">
 <meta name="theme-color" content="#ECE6DA">
+<meta property="og:type" content="website"><meta property="og:site_name" content="MundoVinilo">
+<meta property="og:image" content="__OG_IMAGEN__"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="manifest" href="site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -150,10 +154,13 @@ dialog::backdrop{background:rgba(17,17,17,.6)}
   .ficha h2{font-size:28px}
   dialog{width:calc(100% - 16px);max-height:calc(100% - 16px)}
 }
+/*__EXTRA_CSS__*/
+.barra{display:flex;justify-content:flex-end;margin:-16px 0 -6px}
 </style>
 </head>
 <body>
 <div class="wrap">
+<div class="barra"><!--__MENU__--></div>
 <header>
 <h1>MundoVinilo<span>beta</span></h1>
 <p>Lo que hay en las disquerías de Buenos Aires, todo junto. Si un disco está en varias tiendas, te mostramos dónde sale menos.</p>
@@ -187,7 +194,7 @@ dialog::backdrop{background:rgba(17,17,17,.6)}
 <div class="titulo-lista" id="tituloLista"></div>
 <div class="grilla" id="grilla"><p class="cargando">Cargando discos…</p></div>
 <button id="mas" type="button">Ver más discos</button>
-<footer>Datos actualizados el <span id="fecha">__FECHA__</span>. <a href="artista/">Todos los artistas</a>. Portadas de las tiendas, Deezer y Cover Art Archive. Los precios pueden haber cambiado: confirmá en cada tienda.</footer>
+<!--__PIE__-->
 </div>
 
 <dialog id="ficha"></dialog>
@@ -283,6 +290,7 @@ const LISTA_ART = Object.entries(ARTISTAS).map(([k,v]) => ({k, nombre: v.nombre,
 
 /* ---------- estado ---------- */
 let estado = 'Todo', artista = '', mostrar = PASO, filtrados = [], soloFavs = false, rapido = '';
+let autos = 0;   // carga sola 3 veces; despues con el boton, asi se puede llegar al pie
 window.getFiltrados = () => filtrados;
 /* ---------- favoritos (se guardan en este navegador, sin cuenta) ---------- */
 const FKEY = 'mundovinilo_favoritos';
@@ -352,7 +360,7 @@ function pintar(){
   $('mas').style.display = filtrados.length > mostrar ? '' : 'none';
   $('mas').textContent = 'Ver más discos (' + (filtrados.length - mostrar).toLocaleString('es-AR') + ')';
 }
-function todo(){ mostrar = PASO; calcular(); pintar(); }
+function todo(){ mostrar = PASO; autos = 0; calcular(); pintar(); }
 
 /* ---------- ficha del disco ---------- */
 function abrirFicha(i){ const f = filtrados[i]; if (f) abrirGrupo(f.g, i); }
@@ -475,9 +483,9 @@ function novedades(){
 $('orden').onchange = todo;
 $('precio').onchange = todo;
 /* cargar mas discos solo al llegar al final */
-if ('IntersectionObserver' in window) new IntersectionObserver(es => { if (es[0].isIntersecting && $('mas').style.display !== 'none') { mostrar += PASO; pintar(); } }, {rootMargin: '600px'}).observe($('mas'));
+if ('IntersectionObserver' in window) new IntersectionObserver(es => { if (es[0].isIntersecting && autos < 3 && $('mas').style.display !== 'none') { autos++; mostrar += PASO; pintar(); } }, {rootMargin: '600px'}).observe($('mas'));
 $('mas').onclick = () => { mostrar += PASO; pintar(); };
-$('fecha').textContent = FECHA;
+document.querySelectorAll('.pie-fecha').forEach(x => x.textContent = FECHA);
 pintarEstado(); novedades();
 const params = new URLSearchParams(location.search);
 if (params.get('q')) $('q').value = params.get('q');
