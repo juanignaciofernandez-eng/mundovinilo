@@ -296,6 +296,8 @@ def leer_tiendanube(listado, tienda, dominio, solo_vinilos=False):
         if r is None and pagina > 1:
             raise RuntimeError(f"{tienda}: se corto la conexion en la pagina {pagina}")
         if r is None or r.status_code != 200:
+            if pagina > 1 and r is not None and r.status_code != 404:
+                raise RuntimeError(f"{tienda}: la pagina {pagina} respondio {r.status_code}")
             break
         soup = BeautifulSoup(r.text, "html.parser")
         items = soup.select(".js-item-product, [data-product-id]")
@@ -350,7 +352,9 @@ def leer_tiendanube(listado, tienda, dominio, solo_vinilos=False):
             if pagina == 1:
                 print(f"  {tienda}: no encontre discos en la pagina.")
                 guardar_debug(tienda.split()[0].lower(), r.text)
-            if vacias >= 2: break
+            if vacias >= 2:
+                print(f"  {tienda}: corte en la pagina {pagina} (dos paginas seguidas sin discos).")
+                break
         else:
             vacias = 0
         if pagina % 20 == 0:
@@ -538,7 +542,7 @@ def leer_jarana():
                 precio = int(pr.get("price", 0)) // (10 ** int(pr.get("currency_minor_unit", 0)))
             except (TypeError, ValueError):
                 continue
-            if not precio:
+            if not precio or precio < 1000:
                 continue
             usado = bool(re.search(r"\busad[oa]s?\b|\bused\b", nombre + " " + cats, re.I))
             formato = ""
@@ -1131,12 +1135,21 @@ def main():
             except Exception as e:
                 print(f"  {nombre}: fallo ({type(e).__name__}: {e}).")
                 res = []
-            if res or intento == 2:
-                break
-            print(f"  {nombre}: no trajo nada, pruebo de nuevo en un minuto...")
-            time.sleep(60)
-        if not res:
             viejos = [d for d in anteriores if d.get("tienda") == NOMBRES_TIENDA[nombre]]
+            # una tienda no pierde la mitad del catalogo de un dia para el otro: si pasa, es que se corto la lectura
+            raro = len(viejos) >= 100 and len(res) < len(viejos) * 0.6
+            if (res and not raro) or intento == 2:
+                break
+            if res:
+                print(f"  {nombre}: trajo {len(res)} y ayer eran {len(viejos)}, pruebo de nuevo en un minuto...")
+            else:
+                print(f"  {nombre}: no trajo nada, pruebo de nuevo en un minuto...")
+            time.sleep(60)
+        if res and len(viejos) >= 100 and len(res) < len(viejos) * 0.6:
+            print(f"  {nombre}: sigue trayendo {len(res)} contra {len(viejos)} de ayer, dejo lo de ayer.")
+            resumen.append(f"{nombre}: {len(res)} -> {len(viejos)} (anterior, lectura cortada)")
+            return viejos
+        if not res:
             if viejos:
                 # si una tienda falla un dia (se cayo, nos bloqueo), no la vaciamos: dejamos lo de ayer
                 print(f"  {nombre}: no trajo nada, dejo los {len(viejos)} discos de la corrida anterior.")
