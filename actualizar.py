@@ -735,7 +735,10 @@ def buscar_deezer(artista, titulo):
     for q in (f'artist:"{artista}" album:"{q_tit}"', f'{artista} {q_tit}'):
         try:
             r = requests.get("https://api.deezer.com/search/album", params={"q": q, "limit": 10}, headers=UA, timeout=20)
-            datos = r.json().get("data", [])
+            j = r.json()
+            if r.status_code != 200 or "error" in j:
+                return None           # nos limitaron: no es que no haya portada, probamos manana
+            datos = j.get("data", [])
         except (requests.RequestException, ValueError):
             return None
         time.sleep(0.15)
@@ -813,9 +816,13 @@ def poner_portadas(discos, limite, minutos=0):
     ultima = [0.0]
     try:
         hasta = time.time() + minutos * 60 if minutos else None
+        sin_respuesta = 0      # busquedas seguidas sin resultado (si son muchas, nos estan limitando)
         for i, k in enumerate(claves, 1):
             if hasta and time.time() > hasta:
                 print(f"  Llegue al tope de {minutos} minutos: sigo manana con las que faltan.")
+                break
+            if sin_respuesta >= 40:
+                print("  Los servicios de portadas dejaron de responder: sigo manana con las que faltan.")
                 break
             d = ejemplo[k]
             res = buscar_deezer(d["artista"], d["titulo"])
@@ -824,6 +831,7 @@ def poner_portadas(discos, limite, minutos=0):
                 res = res2 if res2 else (None if res is None or res2 is None else "")
             if res is not None:
                 memoria[k] = res
+            sin_respuesta = sin_respuesta + 1 if res is None else 0
             if i % 50 == 0 or i == len(claves):
                 MEMORIA2.write_text(json.dumps(memoria, ensure_ascii=False), encoding="utf-8")
                 encontradas = sum(1 for kk in claves[:i] if memoria.get(kk))
