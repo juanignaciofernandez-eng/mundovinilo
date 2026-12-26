@@ -151,17 +151,24 @@ def a_numero(txt):
 def leer_vader():
     """Vader Records: WooCommerce. Solo usados."""
     base = "https://www.vaderrecords.com.ar"
-    discos, pagina = [], 1
+    discos, pagina, total = [], 1, None
     while True:
         r = get(f"{base}/wp-json/wc/store/v1/products", params={"per_page": 100, "page": pagina})
         if r is None or r.status_code != 200:
             if pagina == 1:
                 print(f"  Vader: no respondio la API (codigo {getattr(r, 'status_code', 'sin respuesta')}).")
+            elif total and pagina <= total:
+                raise RuntimeError(f"Vader se corto en la pagina {pagina} de {total}")
             break
         try:
             items = r.json()
         except ValueError:
+            print(f"  Vader: la respuesta no son datos: {r.text[:120]!r}")
+            if pagina > 1: raise RuntimeError("Vader devolvio algo raro a mitad de camino")
             break
+        if total is None:
+            try: total = int(r.headers.get("X-WP-TotalPages", 0)) or None
+            except ValueError: total = None
         if not items: break
         for p in items:
             if not p.get("is_in_stock", True): continue
@@ -215,15 +222,22 @@ def _msml_armar(nombre, cats, precio, link, img):
 def leer_msml():
     """Muzik Saved My Life (Colegiales): WooCommerce. (M) = nuevo; EX/VG+/NM etc = usado."""
     base = "https://muziksavedmylife.com"
-    discos, pagina = [], 1
+    discos, pagina, total = [], 1, None
     while pagina < 200:
         r = get(f"{base}/wp-json/wc/store/v1/products", params={"per_page": 100, "page": pagina})
         if r is None or r.status_code != 200:
+            if total and pagina <= total:
+                raise RuntimeError(f"MSML se corto en la pagina {pagina} de {total}")
             break
         try:
             items = r.json()
         except ValueError:
+            print(f"  MSML: la respuesta no son datos: {r.text[:120]!r}")
+            if pagina > 1: raise RuntimeError("MSML devolvio algo raro a mitad de camino")
             break
+        if total is None:
+            try: total = int(r.headers.get("X-WP-TotalPages", 0)) or None
+            except ValueError: total = None
         if not isinstance(items, list) or not items: break
         for p in items:
             if not p.get("is_in_stock", True) or p.get("is_purchasable") is False: continue
@@ -279,6 +293,8 @@ def leer_tiendanube(listado, tienda, dominio, solo_vinilos=False):
     discos, vistos, pagina, vacias = [], set(), 1, 0
     while pagina < 2000:
         r = get(listado, params={"page": pagina})
+        if r is None and pagina > 1:
+            raise RuntimeError(f"{tienda}: se corto la conexion en la pagina {pagina}")
         if r is None or r.status_code != 200:
             break
         soup = BeautifulSoup(r.text, "html.parser")
@@ -869,11 +885,17 @@ def main():
             resumen.append(f"{nombre}: {len(res)} (anterior)")
             return res
         print(f"Leyendo {nombre}...")
-        try:
-            res = funcion()
-        except Exception as e:
-            print(f"  {nombre}: fallo ({type(e).__name__}: {e}). Sigo con las demas.")
-            res = []
+        res = []
+        for intento in (1, 2):
+            try:
+                res = funcion()
+            except Exception as e:
+                print(f"  {nombre}: fallo ({type(e).__name__}: {e}).")
+                res = []
+            if res or intento == 2:
+                break
+            print(f"  {nombre}: no trajo nada, pruebo de nuevo en un minuto...")
+            time.sleep(60)
         if not res:
             viejos = [d for d in anteriores if d.get("tienda") == NOMBRES_TIENDA[nombre]]
             if viejos:
