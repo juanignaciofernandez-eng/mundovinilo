@@ -504,6 +504,58 @@ def _guilles_partir(nombre):
     artista = titulo_lindo(artista) if artista.upper() == artista else " ".join(titulo_lindo(x) if _es_mayus(x) else x for x in t[:i])
     return artista, " ".join(t[i:]), " · ".join(formato)
 
+def leer_jarana():
+    """Jarana Records (Palermo): WooCommerce en catalogo.jaranarecords.com.ar. Nombres 'Artista – Titulo (formato)'."""
+    base = "https://catalogo.jaranarecords.com.ar"
+    discos, pagina, total = [], 1, None
+    while pagina < 200:
+        r = get(f"{base}/wp-json/wc/store/v1/products", params={"per_page": 100, "page": pagina})
+        if r is None or r.status_code != 200:
+            if total and pagina <= total:
+                raise RuntimeError(f"Jarana se corto en la pagina {pagina} de {total}")
+            break
+        try:
+            items = r.json()
+        except ValueError:
+            print(f"  Jarana: la respuesta no son datos: {r.text[:120]!r}")
+            if pagina > 1: raise RuntimeError("Jarana devolvio algo raro a mitad de camino")
+            break
+        if total is None:
+            try: total = int(r.headers.get("X-WP-TotalPages", 0)) or None
+            except ValueError: total = None
+        if not isinstance(items, list) or not items:
+            break
+        for p in items:
+            if not p.get("is_in_stock", True) or p.get("is_purchasable") is False:
+                continue
+            nombre = BeautifulSoup(p.get("name", ""), "html.parser").get_text().strip()
+            cats = " ".join(BeautifulSoup(c.get("name", ""), "html.parser").get_text() for c in p.get("categories", []))
+            if re.search(r"\b(cds?|cassette|dvd|bandeja|p[uú]a|accesorio|remera|gift ?card)\b", nombre + " " + cats, re.I) \
+                    and not re.search(r"vinilo|\blp\b", nombre, re.I):
+                continue
+            pr = p.get("prices", {})
+            try:
+                precio = int(pr.get("price", 0)) // (10 ** int(pr.get("currency_minor_unit", 0)))
+            except (TypeError, ValueError):
+                continue
+            if not precio:
+                continue
+            usado = bool(re.search(r"\busad[oa]s?\b|\bused\b", nombre + " " + cats, re.I))
+            formato = ""
+            m = re.search(r"\(([^)]*(?:vinilo|lp|edici[oó]n|color|180|gatefold|deluxe|remaster)[^)]*)\)\s*$", nombre, re.I)
+            if m:
+                formato = m.group(1).strip()
+                nombre = nombre[:m.start()].strip()
+            partes = re.split(r"\s+[–—-]\s+", nombre, maxsplit=1)
+            artista, titulo = (partes[0], partes[1]) if len(partes) == 2 else ("", nombre)
+            img = (p.get("images") or [{}])[0]
+            discos.append({"artista": artista.strip(), "titulo": titulo.strip(), "formato": formato, "precio": precio,
+                           "usado": usado, "etiqueta": "OFERTA" if p.get("on_sale") else "", "tienda": "Jarana Records",
+                           "link": p.get("permalink", base), "portada": img.get("src") or img.get("thumbnail") or ""})
+        pagina += 1
+        time.sleep(0.5)
+    return discos
+
 def leer_guilles():
     """Guilles: el listado carga con JavaScript, asi que leo el sitemap publico y la pagina de cada disco."""
     base = "https://www.guilles.com.ar"
@@ -878,11 +930,11 @@ def main():
     ap.add_argument("--limite", type=int, default=0, help="buscar portadas solo para N discos (para probar)")
     ap.add_argument("--sin-portadas", action="store_true", help="no buscar portadas nuevas (usa las ya encontradas)")
     ap.add_argument("--minutos-portadas", type=int, default=0, help="tope de minutos para buscar portadas (0 = sin tope)")
-    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles", help="cuales volver a leer (las demas se toman de la corrida anterior)")
+    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles,jarana", help="cuales volver a leer (las demas se toman de la corrida anterior)")
     a = ap.parse_args()
     quiero = {t.strip().lower() for t in a.tiendas.split(",")}
     resumen = []
-    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música"}
+    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música", "jarana": "Jarana Records"}
     anteriores = json.loads(SALIDA_JSON.read_text(encoding="utf-8")) if SALIDA_JSON.exists() else []
 
     def tienda(nombre, funcion):
@@ -923,7 +975,8 @@ def main():
     msm = tienda("msml", leer_msml)
     yen = tienda("yenny", leer_yenny)
     lef = tienda("lef", leer_lef)
-    conocidos = [d["artista"] for d in ins + vad + exi + gui + ani + exl + msm if d.get("artista")]
+    jar = tienda("jarana", leer_jarana)
+    conocidos = [d["artista"] for d in ins + vad + exi + gui + ani + exl + msm + jar if d.get("artista")]
     if man and "nombre" in man[0]:
         man = separar_con_conocidos(man, conocidos)
     for d in exi:
@@ -938,7 +991,7 @@ def main():
         ajustar_a_conocidos(gui, [d["artista"] for d in ins + vad + exi + man + ani + exl + msm])
     if yen and any(d["artista"] for d in yen):
         dar_vuelta_apellidos(yen, conocidos + [d["artista"] for d in man])
-    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef
+    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef + jar
     for d in discos:
         d.pop("autor", None); d.pop("oferta", None)
     # los que siguen sin artista (por ej. de corridas anteriores): solo si empiezan con un artista conocido

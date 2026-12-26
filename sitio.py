@@ -230,6 +230,7 @@ SITIOS_TIENDA = {
     "Yenny / El Ateneo": "https://www.yenny-elateneo.com",
     "LEF Casa de Música": "https://lefcasademusica.com",
     "Guilles": "https://www.guilles.com.ar",
+    "Jarana Records": "https://catalogo.jaranarecords.com.ar",
 }
 
 def leer_config():
