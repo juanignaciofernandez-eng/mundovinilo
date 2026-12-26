@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 150
     environment:
       name: github-pages
-      url: ${{ steps.publicar.outputs.page_url }}
+      url: ${{ steps.publicar.outputs.page_url || steps.publicar2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,13 +49,6 @@ jobs:
           SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: python sitio.py
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: sitio
-      - id: publicar
-        uses: actions/deploy-pages@v4
-
       - name: Guardar los datos de hoy en el repo
         if: ${{ !inputs.solo_publicar }}
         continue-on-error: true
@@ -69,3 +62,18 @@ jobs:
             sleep 10
           done
           exit 1
+
+      # los datos ya quedaron guardados arriba: si GitHub Pages falla, no se pierde el trabajo y se reintenta
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sitio
+      - id: publicar
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Esperar antes de reintentar la publicacion
+        if: ${{ steps.publicar.outcome == 'failure' }}
+        run: sleep 90
+      - id: publicar2
+        if: ${{ steps.publicar.outcome == 'failure' }}
+        uses: actions/deploy-pages@v4
