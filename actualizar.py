@@ -674,6 +674,68 @@ def separar_por_final(discos, conocidos):
         d["titulo"] = titulo_lindo(tit)
     return discos
 
+CUEVA_FORMATO = re.compile(
+    r"(?i)[\s\-–/,:]*\b(2\s*x\s*lp|2\s*lp|2\s*vinilos|vinilos?|lp|single|simple)\b.*$")
+
+def _cueva_limpiar(t):
+    """'Amelita Baltar - La Bicicleta Vinilo Simple Impecable Estándar' -> ('Amelita Baltar - La Bicicleta', ['Simple'])."""
+    t = re.sub(r"\s+", " ", (t or "").replace("La Cueva Musical", " ")).strip(" ,-–/")
+    extra = []
+    m = CUEVA_FORMATO.search(t)
+    cola = ""
+    if m:
+        cola, t = t[m.start():], t[:m.start()]
+    if re.search(r"(?i)\b(simple|single|vinilo 7)\b", cola): extra.append("Simple")
+    if re.search(r"(?i)\b(doble|2\s*x\s*lp|2\s*lp|2\s*vinilos)\b", cola): extra.append("Doble")
+    if re.search(r"(?i)\bimportado\b|\busa\b|\buk\b|\beurope\b|\bjap", cola): extra.append("Importado")
+    t = re.sub(r"(?i)\s*\bestándar\b\s*$", "", t).strip(" ,-–/:")
+    return t, extra
+
+def leer_cueva():
+    """La Cueva Musical (Esmeralda 494): su web tiene una API propia con todo el catalogo (espejo de su cuenta de Mercado Libre).
+    Solo vinilos en stock. Los nombres vienen 'Artista - Titulo - Vinilo Lp ...'."""
+    base = "https://lacuevamusical.com.ar"
+    discos, pagina, total = [], 1, None
+    while pagina < 200:
+        r = get(f"{base}/api/products", params={"page": pagina, "limit": 100, "status": "instock", "category": "fmt:vinilo"})
+        if r is None or r.status_code != 200:
+            if total and pagina <= total:
+                raise RuntimeError(f"La Cueva se corto en la pagina {pagina} de {total}")
+            break
+        try:
+            j = r.json()
+        except ValueError:
+            if pagina > 1: raise RuntimeError("La Cueva devolvio algo raro a mitad de camino")
+            break
+        total = j.get("pages") or total
+        items = j.get("products") or []
+        if not items:
+            break
+        for p in items:
+            if p.get("format") != "vinilo" or (p.get("available_quantity") or 0) < 1:
+                continue
+            try:
+                precio = int(float(p.get("price") or 0))
+            except (TypeError, ValueError):
+                continue
+            if not precio or p.get("currency", "ARS") != "ARS":
+                continue
+            limpio, extra = _cueva_limpiar(p.get("title"))
+            if not limpio:
+                continue
+            partes = re.split(r"\s+[-–]\s*|\s*[-–]\s+|\s*:\s+", limpio, maxsplit=1)
+            d = {"artista": partes[0].strip(), "titulo": partes[1].strip(" -–/")} if len(partes) == 2 and partes[1].strip() else {"nombre": limpio}
+            img = (p.get("thumbnail") or "").replace("http://", "https://")
+            img = re.sub(r"-[IV]\.(webp|jpg)$", r"-O.\1", img)
+            discos.append({**d, "formato": " · ".join(extra), "precio": precio,
+                           "usado": p.get("condition") != "new", "etiqueta": "", "tienda": "La Cueva Musical",
+                           "link": f"{base}/producto.html?id={p.get('id')}", "portada": img})
+        if total and pagina >= total:
+            break
+        pagina += 1
+        time.sleep(0.4)
+    return discos
+
 def leer_guilles():
     """Guilles: el listado carga con JavaScript, asi que leo el sitemap publico y la pagina de cada disco."""
     base = "https://www.guilles.com.ar"
@@ -1048,11 +1110,11 @@ def main():
     ap.add_argument("--limite", type=int, default=0, help="buscar portadas solo para N discos (para probar)")
     ap.add_argument("--sin-portadas", action="store_true", help="no buscar portadas nuevas (usa las ya encontradas)")
     ap.add_argument("--minutos-portadas", type=int, default=0, help="tope de minutos para buscar portadas (0 = sin tope)")
-    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles,jarana,abraxas", help="cuales volver a leer (las demas se toman de la corrida anterior)")
+    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles,jarana,abraxas,cueva", help="cuales volver a leer (las demas se toman de la corrida anterior)")
     a = ap.parse_args()
     quiero = {t.strip().lower() for t in a.tiendas.split(",")}
     resumen = []
-    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música", "jarana": "Jarana Records", "abraxas": "Abraxas Discos"}
+    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música", "jarana": "Jarana Records", "abraxas": "Abraxas Discos", "cueva": "La Cueva Musical"}
     anteriores = json.loads(SALIDA_JSON.read_text(encoding="utf-8")) if SALIDA_JSON.exists() else []
 
     def tienda(nombre, funcion):
@@ -1095,6 +1157,7 @@ def main():
     lef = tienda("lef", leer_lef)
     jar = tienda("jarana", leer_jarana)
     abr = tienda("abraxas", leer_abraxas)
+    cue = tienda("cueva", leer_cueva)
     conocidos = [d["artista"] for d in ins + vad + exi + gui + ani + exl + msm + jar if d.get("artista")]
     if man and "nombre" in man[0]:
         man = separar_con_conocidos(man, conocidos)
@@ -1110,11 +1173,17 @@ def main():
     if sueltos_abr:
         separar_por_final(sueltos_abr, conocidos + [d["artista"] for d in man + lef + yen if d.get("artista")])
     abr[:] = [d for d in abr if d.get("artista")]
+    sueltos_cue = [d for d in cue if "nombre" in d]
+    if sueltos_cue:
+        separar_con_conocidos(sueltos_cue, conocidos + [d["artista"] for d in man + lef + yen + abr if d.get("artista")], solo_conocidos=True)
+    cue[:] = [d for d in cue if d.get("artista") and d.get("titulo")]
+    for d in cue:
+        d["artista"], d["titulo"] = titulo_lindo(d["artista"]), titulo_lindo(d["titulo"])
     if gui:
         ajustar_a_conocidos(gui, [d["artista"] for d in ins + vad + exi + man + ani + exl + msm])
     if yen and any(d["artista"] for d in yen):
         dar_vuelta_apellidos(yen, conocidos + [d["artista"] for d in man])
-    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef + jar + abr
+    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef + jar + abr + cue
     for d in discos:
         d.pop("autor", None); d.pop("oferta", None)
     # los que siguen sin artista (por ej. de corridas anteriores): solo si empiezan con un artista conocido

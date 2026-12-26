@@ -232,6 +232,7 @@ SITIOS_TIENDA = {
     "Guilles": "https://www.guilles.com.ar",
     "Jarana Records": "https://catalogo.jaranarecords.com.ar",
     "Abraxas Discos": "https://abraxasdiscos.com.ar",
+    "La Cueva Musical": "https://lacuevamusical.com.ar",
 }
 
 def leer_config():
