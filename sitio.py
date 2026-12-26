@@ -242,6 +242,34 @@ def juntar_nombres_cortados(discos):
         d["artista"], d["titulo"] = nuevo, resto
     return cambios
 
+EDICION = re.compile(r"(?i)\b(aniv|anniv|deluxe|edici|edition|live|en vivo|vol|part|parte|remix|mix|box|set|"
+                     r"rpm|color|picture|reissue|remaster|bonus|tour|sessions?|singles?|greatest|best|\d+(th|°|º)?)\b|[:/()=|\[\]\-–]")
+
+def completar_titulos_cortados(discos):
+    """'When We All' (Animals) -> 'When We All Fall Asleep, Where Do We Go?': si una sola tienda tiene el titulo
+    cortado y el largo aparece en otras tiendas, uso el largo para que queden juntos. No toca ediciones distintas."""
+    por_art = defaultdict(lambda: defaultdict(lambda: {"tiendas": set(), "formas": Counter()}))
+    for d in discos:
+        x = por_art[clave(d["artista"])][clave_titulo(d["titulo"])]
+        x["tiendas"].add(d["tienda"]); x["formas"][d["titulo"]] += 1
+    arreglados = 0
+    for d in discos:
+        titulos = por_art[clave(d["artista"])]
+        corto = clave_titulo(d["titulo"])
+        if len(corto.split()) < 3 or len(titulos[corto]["tiendas"]) > 1:
+            continue
+        largos = [k for k in titulos if k != corto and k.startswith(corto + " ")]
+        if len(largos) != 1:
+            continue
+        largo = largos[0]
+        forma = titulos[largo]["formas"].most_common(1)[0][0]
+        sobra = forma[len(d["titulo"]):] if forma.lower().startswith(d["titulo"].lower()) else " ".join(forma.split()[len(d["titulo"].split()):])
+        if len(titulos[largo]["tiendas"]) < 2 or len(largo.split()) < len(corto.split()) + 2 or EDICION.search(sobra):
+            continue
+        d["titulo"] = forma
+        arreglados += 1
+    return arreglados
+
 def agrupar(discos):
     grupos = {}
     for d in discos:
@@ -452,6 +480,7 @@ def main():
     unificar_artistas(discos)
     cambios = juntar_alias(discos)
     print(f"Artistas unidos por alias: {len(cambios)}")
+    print(f"Titulos cortados completados: {completar_titulos_cortados(discos)}")
 
     if SALIDA.exists():
         shutil.rmtree(SALIDA)
