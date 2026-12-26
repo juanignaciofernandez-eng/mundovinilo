@@ -87,6 +87,71 @@ def unificar_artistas(discos):
             d["artista"] = nombre[clave(d["artista"])]
     return discos
 
+def juntar_alias(discos):
+    """Junta artistas que son el mismo con otro nombre:
+    - lista a mano (alias_artistas.json): cambios de nombre como Ye -> Kanye West
+    - 'Spinetta' -> 'Luis Alberto Spinetta': solo el apellido, si los dos comparten al menos un disco
+    - 'Tom Petty And The Heartbreakers' -> 'Tom Petty': el artista con su banda, si el artista solo tiene mas discos
+    - 'Snoop Dogg Featuring X' -> 'Snoop Dogg', 'RSD2025 Snoop Dogg' -> 'Snoop Dogg'
+    Devuelve la lista de cambios, para revisarlos."""
+    try:
+        manual = {clave(k): v for k, v in json.loads((CARPETA / "alias_artistas.json").read_text(encoding="utf-8")).items() if not k.startswith("_")}
+    except (OSError, ValueError):
+        manual = {}
+    cuenta = Counter(d["artista"] for d in discos if d["artista"])
+    titulos = defaultdict(set)
+    for d in discos:
+        if d["artista"]:
+            titulos[d["artista"]].add(clave_titulo(d["titulo"]))
+    por_clave = {}
+    for a, n in cuenta.items():
+        k = clave(a)
+        if k not in por_clave or n > cuenta[por_clave[k]]:
+            por_clave[k] = a
+    existe = lambda nombre: por_clave.get(clave(nombre))
+    destinos_manual = {clave(v): v for v in manual.values()}
+    destino = {}
+    for a, n in cuenta.items():
+        k = clave(a)
+        if k in manual:
+            destino[a] = manual[k]; continue
+        if k in destinos_manual and a != destinos_manual[k]:     # 'Guns N Roses' -> la escritura elegida a mano
+            destino[a] = destinos_manual[k]; continue
+        b = re.sub(r"^(rsd|record store day)\s*\d{2,4}\s+", "", a, flags=re.I)
+        b = re.split(r"\s+(?:feat\.?|featuring|ft\.)\s+", b, flags=re.I)[0].strip()
+        m = re.match(r"^(.+?)\s+(?:and|&|y)\s+(?:the|his|her|sus|su)\s+.+$", b, re.I)
+        if m:
+            base = m.group(1).strip()
+            w = base.split()
+            for cand in (base, " ".join(w[1:] + w[:1]) if len(w) == 2 else None):   # 'Marley Bob' -> 'Bob Marley'
+                c = existe(cand) if cand else None
+                if c and c != a and cuenta[c] >= 2 and cuenta[c] >= cuenta[a]:
+                    destino[a] = c; break
+            if a in destino: continue
+        if b != a and existe(b) and existe(b) != a:
+            destino[a] = existe(b); continue
+        if len(a.split()) == 1 and len(clave(a)) >= 4:
+            cands = [x for x in cuenta if x != a and len(x.split()) >= 2 and clave(x).split()[-1] == clave(a)
+                     and titulos[a] & titulos[x]                   # comparten al menos un disco
+                     and cuenta[x] > cuenta[a]                     # el nombre completo es el mas usado
+                     and len(set(clave(x).split())) == len(clave(x).split())   # no 'danzig danzig'
+                     and not re.search(r"[&/+]|\b(and|y)\b", x, re.I)]
+            if len(cands) == 1:
+                destino[a] = cands[0]
+    # resolver cadenas: 'Snoop Doggy Dogg Featuring X' -> 'Snoop Doggy Dogg' -> 'Snoop Dogg'
+    for a in list(destino):
+        vistos, b = {a}, destino[a]
+        while b in destino and b not in vistos:
+            vistos.add(b); b = destino[b]
+        destino[a] = b
+    for d in discos:
+        if d["artista"] in destino:
+            d["artista"] = destino[d["artista"]]
+        if d["artista"] and d["artista"] == d["artista"].lower() and " " in d["artista"]:
+            d["artista"] = d["artista"].title()                   # 'duran duran' -> 'Duran Duran'
+    return sorted((a, b, cuenta[a]) for a, b in destino.items() if a != b)
+
+
 def agrupar(discos):
     grupos = {}
     for d in discos:
@@ -289,6 +354,8 @@ def main():
     for d in discos:
         d["artista_original"] = d.get("artista", "")
     unificar_artistas(discos)
+    cambios = juntar_alias(discos)
+    print(f"Artistas unidos por alias: {len(cambios)}")
 
     if SALIDA.exists():
         shutil.rmtree(SALIDA)
