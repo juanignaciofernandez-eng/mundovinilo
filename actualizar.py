@@ -695,6 +695,9 @@ def _cueva_limpiar(t):
     t = re.sub(r"(?i)\s*\bestándar\b\s*$", "", t).strip(" ,-–/:")
     return t, extra
 
+PALABRAS_SUELTAS = {"the", "rock", "los", "las", "el", "la", "lo", "varios", "pop", "jazz", "tango", "soul", "disco",
+                    "folk", "blues", "lp", "vinilo", "musica", "orquesta", "coro", "best", "hits", "exitos"}
+
 def leer_cueva():
     """La Cueva Musical (Esmeralda 494): su web tiene una API propia con todo el catalogo (espejo de su cuenta de Mercado Libre).
     Solo vinilos en stock. Los nombres vienen 'Artista - Titulo - Vinilo Lp ...'."""
@@ -1188,8 +1191,10 @@ def main():
     abr[:] = [d for d in abr if d.get("artista")]
     sueltos_cue = [d for d in cue if "nombre" in d]
     if sueltos_cue:
-        separar_con_conocidos(sueltos_cue, conocidos + [d["artista"] for d in man + lef + yen + abr if d.get("artista")], solo_conocidos=True)
-    cue[:] = [d for d in cue if d.get("artista") and d.get("titulo")]
+        candidatos = [c for c in conocidos + [d["artista"] for d in man + lef + yen + abr if d.get("artista")]
+                      if c and len(c.strip()) > 3 and _norm(c) not in PALABRAS_SUELTAS]
+        separar_con_conocidos(sueltos_cue, candidatos, solo_conocidos=True)
+    cue[:] = [d for d in cue if d.get("artista") and d.get("titulo") and _norm(d["artista"]) not in PALABRAS_SUELTAS]
     for d in cue:
         d["artista"], d["titulo"] = titulo_lindo(d["artista"]), titulo_lindo(d["titulo"])
     if gui:
