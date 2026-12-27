@@ -324,14 +324,30 @@ function alternarFav(g){
 }
 const pasa = o => estado === 'Todo' || (estado === 'Usados') === o.usado;
 
+/* dentro de un artista, los discos cuyo nombre empieza igual son el mismo album
+   ('You Seem Pretty Sad...' = 'You Seem Pretty Sad For A Girl So In Love LENTICULAR') */
+let ALB = {}, albDe = '';
+function mapaAlbums(){
+  if (albDe === artista) return;
+  albDe = artista; ALB = {};
+  if (!artista) return;
+  const bs = [...new Set(LISTA.filter(g => g._k === artista).map(g => g._b))].sort((a, b) => a.length - b.length);
+  for (const b of bs) {
+    const madre = bs.find(c => c.length >= 8 && c.length < b.length && b.startsWith(c) && !ALB[c]);
+    ALB[b] = madre ? (ALB[madre] || madre) : '';
+  }
+  for (const b of bs) if (!ALB[b]) delete ALB[b];
+}
+const albumDe = g => ALB[g._b] || g._b;
 function calcular(){
+  mapaAlbums();
   const q = norm($('q').value.trim());
   const ord = $('orden').value;
   filtrados = [];
   for (const g of LISTA) {
     if (soloFavs && !FAVS[g.id]) continue;
     if (artista && g._k !== artista) continue;
-    if (album && g._b !== album) continue;
+    if (album && albumDe(g) !== album) continue;
     if (q && !g._s.includes(q)) continue;
     const pmax = +$('precio').value;
     let of = g.ofertas.filter(pasa);
@@ -384,12 +400,22 @@ function pintar(){
 function pintarAlbums(){
   const box = $('albums');
   if (!artista) { box.classList.remove('on'); return; }
-  const cuenta = {}, nombre = {};
+  mapaAlbums();
+  const cuenta = {}, formas = {}, nombre = {};
   for (const g of LISTA) {
     if (g._k !== artista) continue;
-    cuenta[g._b] = (cuenta[g._b] || 0) + 1;
-    const t = g.titulo.replace(/\s*[\(\[].*$/, '').replace(/\s[-–—:\/|]\s.*$/, '').trim() || g.titulo;
-    if (!nombre[g._b] || t.length < nombre[g._b].length) nombre[g._b] = t;
+    const k = albumDe(g);
+    cuenta[k] = (cuenta[k] || 0) + 1;
+    const t = g.titulo.replace(/\s*[\(\[].*$/, '').replace(/\s[-–—:\/|]\s.*$/, '').replace(/\.{2,}|…/g, '').trim() || g.titulo;
+    const f = formas[k] ||= {};
+    f[t.toLowerCase()] = f[t.toLowerCase()] || {t, n: 0};
+    f[t.toLowerCase()].n += g.ofertas.length;
+  }
+  for (const k in formas) {
+    // el nombre que mas se repite entre las tiendas; si empatan, el mas completo que no sea una variante
+    const op = Object.values(formas[k]);
+    const limpio = op.filter(o => !/\b(lenticular|vinyl|vinilo|ed|edicion|color|rosa|pink|blue|white)\b/i.test(o.t));
+    nombre[k] = (limpio.length ? limpio : op).sort((a, b) => b.n - a.n || b.t.length - a.t.length)[0].t;
   }
   const ks = Object.keys(cuenta).sort((a, b) => nombre[a].localeCompare(nombre[b], 'es'));
   if (ks.length < 2) { box.classList.remove('on'); return; }
