@@ -272,12 +272,41 @@ limpios.forEach(d => { if (d.artista) d.artista = nombreDe[clave(d.artista)]; })
 /* ---------- 3. Juntar el mismo disco de distintas tiendas ---------- */
 /* el disco 'base': todas las versiones (deluxe, aniversario, color, remaster...) del mismo album juntas */
 const EDIC = /\b(deluxe|expanded|super|edition|edicion|ed|anniversary|aniversario|remaster(ed|izado)?|reissue|reedicion|limited|limitada|color(ed)?|colou?r|vinyl|vinilo|lp|2lp|3lp|doble|double|gatefold|180|180g|180gr|picture|disc|importado|nacional|nuevo|version|mono|stereo|bonus|tracks?|edt|\d{1,3}(th|st|nd|rd|°|º)|\d{4})\b/g;
+const COLORES = /^(clear|crystal|transparent|translucent|marbled?|marble|splatter|swirl|smoke|smoky|opaque|neon|glow|black|white|red|blue|green|yellow|orange|pink|purple|violet|gold|golden|silver|grey|gray|brown|cream|amber|milky|rosa|azul|rojo|negro|blanco|verde|amarillo|naranja|violeta|dorado|plateado|transparente|cristal|indie|exclusive|exclusivo|variant|signed|firmado)$/;
 const baseDisco = t => {
   let b = norm(t).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').split(/\s[-–—:\/|]\s|\s*[:|]\s/)[0];
+  // colores y acabados de la edicion ('Utopia Crystal Clear'), salvo como primera palabra ('Red', 'The Black Album')
+  const w = b.trim().split(/\s+/);
+  const pri = /^(the|a|an|el|la|los|las|lo)$/.test(w[0]) && w.length > 1 ? 2 : 1;   // 'The Black Album': 'Black' cuenta como primera
+  b = w.slice(0, pri).concat(w.slice(pri).map(x => COLORES.test(x) ? ' ' : x)).join(' ');
   const sin = b.replace(EDIC, ' ');
-  return (clave(sin) || clave(b) || norm(t)).replace(/ /g, '');
+  let k = clave(sin) || clave(b) || clave(norm(t).replace(/[()\[\]]/g, ' ')) || norm(t);   // '(subtract)' = 'Subtract'
+  k = k.replace(/^(the|a|an|el|la|los|las|lo) (?=\S)/, '');                                  // 'The Birds In The Trap' = 'Birds In The Trap'
+  return k.replace(/ /g, '');
 };
 const claveTitulo = t => clave(norm(t).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(vinilo|vinyl|lp|2lp|nuevo|importado|nacional|edicion|remaster(ed|izado)?|180 ?g(r|rs)?)\b/g,' '));
+/* mismo nombre con un error de tipeo: pocas letras de diferencia y los mismos numeros */
+const nums = t => (t.match(/\d+/g) || []).join(',');
+function casiIgual(a, b){
+  if (Math.min(a.length, b.length) < 8 || nums(a) !== nums(b) || Math.abs(a.length - b.length) > 2) return false;
+  // tienen que empezar igual ('Workin' no es 'Cookin'), salvo una 'A' adelante ('A Day At The Races')
+  if (a[0] !== b[0] && 'a' + a.slice(0, 2) !== b.slice(0, 3) && 'a' + b.slice(0, 2) !== a.slice(0, 3)) return false;
+  // si lo unico distinto son letras de numeros romanos, son discos distintos ('II' / 'IV')
+  let p = 0; while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  if (/^[ivxl]*$/.test(a.slice(p)) && /^[ivxl]*$/.test(b.slice(p))) return false;
+  const tope = a.length >= 12 ? 2 : 1;
+  let prev = Array.from({length: b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let menor = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+      if (cur[j] < menor) menor = cur[j];
+    }
+    if (menor > tope) return false;
+    prev = cur;
+  }
+  return prev[b.length] <= tope;
+}
 const grupos = {}, LISTA = [];
 window.LISTA = LISTA;
 limpios.forEach(d => {
@@ -301,7 +330,8 @@ limpios.forEach(d => {
     const bs = [...new Set(gs.map(g => g._b))].sort((x, y) => x.length - y.length);
     const canon = {};
     for (const b of bs) {
-      const m = bs.find(c => c.length >= 8 && c.length < b.length && b.startsWith(c) && !SIGUE.test(b.slice(c.length)));
+      const m = bs.find(c => c.length >= 8 && c.length < b.length && b.startsWith(c) && !SIGUE.test(b.slice(c.length)))
+             || bs.find(c => c !== b && canon[c] && casiIgual(c, b));     // 'No.6' / 'N*.6', 'Misseducation' / 'Miseducation'
       canon[b] = m ? (canon[m] || m) : b;
     }
     const madre = {};
@@ -314,7 +344,15 @@ limpios.forEach(d => {
       if ((g._b === c && m._b !== c) || (g._b === c && g.titulo.length < m.titulo.length)) { m.titulo = g.titulo; m._b = g._b; }
       grupos[g.id] = m; fuera.add(g);
     }
-    for (const c in madre) madre[c]._b = c;
+    for (const c in madre) {
+      const m = madre[c]; m._b = c;
+      // el nombre que mas tiendas usan para el album 'pelado' ('No.6' y no 'N*.6')
+      const n = {};
+      for (const o of m.ofertas) if (canon[baseDisco(o.titulo)] === c) n[o.titulo] = (n[o.titulo] || 0) + 1;
+      const pelado = t => { const b = baseDisco(t); return b === c || casiIgual(b, c); };
+      const mejor = Object.entries(n).sort((x, y) => (pelado(y[0]) - pelado(x[0])) || y[1] - x[1] || x[0].length - y[0].length)[0];
+      if (mejor) m.titulo = mejor[0];
+    }
   }
   for (let i = LISTA.length - 1; i >= 0; i--) if (fuera.has(LISTA[i])) LISTA.splice(i, 1);
 }

@@ -326,12 +326,41 @@ EDIC_PY = re.compile(r"\b(deluxe|expanded|super|edition|edicion|ed|anniversary|a
                      r"importado|nacional|nuevo|version|mono|stereo|bonus|tracks?|edt|\d{1,3}(th|st|nd|rd|°|º)|\d{4})\b")
 SIGUE_PY = re.compile(r"^(vol|volume|volumen|part|parte|pt|ii|iii|iv|\d)")
 
+COLORES_PY = re.compile(r"^(clear|crystal|transparent|translucent|marbled?|marble|splatter|swirl|smoke|smoky|opaque|neon|glow|black|white|red|blue|green|yellow|orange|pink|purple|violet|gold|golden|silver|grey|gray|brown|cream|amber|milky|rosa|azul|rojo|negro|blanco|verde|amarillo|naranja|violeta|dorado|plateado|transparente|cristal|indie|exclusive|exclusivo|variant|signed|firmado)$")
+
 def base_disco(t):
     """Igual que baseDisco() de la pagina: 'Starboy: 10° Anniversary' -> 'starboy'."""
     b = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", norm(t))
     b = re.split(r"\s[-–—:/|]\s|\s*[:|]\s", b)[0]
+    w = b.split()
+    pri = 2 if len(w) > 1 and w[0] in ("the", "a", "an", "el", "la", "los", "las", "lo") else 1
+    b = " ".join(w[:pri] + [" " if COLORES_PY.match(x) else x for x in w[pri:]])
     sin = EDIC_PY.sub(" ", b)
-    return (clave(sin) or clave(b) or norm(t)).replace(" ", "")
+    k = clave(sin) or clave(b) or clave(re.sub(r"[()\[\]]", " ", norm(t))) or norm(t)      # '(subtract)' = 'Subtract'
+    k = re.sub(r"^(the|a|an|el|la|los|las|lo) (?=\S)", "", k)                              # 'The Birds...' = 'Birds...'
+    return k.replace(" ", "")
+
+def casi_igual(a, b):
+    """'no6collaborationsproject' / 'n6collaborationsproject': 1-2 letras de diferencia y los mismos numeros."""
+    if min(len(a), len(b)) < 8 or re.findall(r"\d+", a) != re.findall(r"\d+", b) or abs(len(a) - len(b)) > 2:
+        return False
+    if a[0] != b[0] and "a" + a[:2] != b[:3] and "a" + b[:2] != a[:3]:          # 'Workin' no es 'Cookin'
+        return False
+    p = 0
+    while p < len(a) and p < len(b) and a[p] == b[p]:
+        p += 1
+    if re.fullmatch(r"[ivxl]*", a[p:]) and re.fullmatch(r"[ivxl]*", b[p:]):     # 'II' / 'IV' al final
+        return False
+    tope = 2 if len(a) >= 12 else 1
+    prev = list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        cur = [i]
+        for j in range(1, len(b) + 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] != b[j - 1])))
+        if min(cur) > tope:
+            return False
+        prev = cur
+    return prev[-1] <= tope
 
 def juntar_ediciones(lista):
     """Un album = una tarjeta (mismo criterio que la pagina principal)."""
@@ -345,7 +374,8 @@ def juntar_ediciones(lista):
         bs = sorted({g["_b"] for g in gs}, key=len)
         canon = {}
         for b in bs:
-            m = next((c for c in bs if len(c) >= 8 and len(c) < len(b) and b.startswith(c) and not SIGUE_PY.match(b[len(c):])), None)
+            m = next((c for c in bs if len(c) >= 8 and len(c) < len(b) and b.startswith(c) and not SIGUE_PY.match(b[len(c):])), None) \
+                or next((c for c in bs if c != b and c in canon and casi_igual(c, b)), None)
             canon[b] = canon.get(m, m) if m else b
         madre = {}
         for g in gs:
@@ -359,6 +389,12 @@ def juntar_ediciones(lista):
             if g["_b"] == c and (m["_b"] != c or len(g["titulo"]) < len(m["titulo"])):
                 m["titulo"], m["_b"] = g["titulo"], g["_b"]
             fuera.add(id(g))
+        for c, m in madre.items():
+            n = Counter(o["titulo"] for o in m["ofertas"] if canon.get(base_disco(o["titulo"])) == c)
+            if n:
+                # el nombre que mas tiendas usan, mejor si es el album 'pelado' (sin la edicion)
+                pelado = lambda t: base_disco(t) == c or casi_igual(base_disco(t), c)
+                m["titulo"] = sorted(n.items(), key=lambda x: (not pelado(x[0]), -x[1], len(x[0])))[0][0]
     return [g for g in lista if id(g) not in fuera]
 
 
