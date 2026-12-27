@@ -40,6 +40,16 @@ header p{margin:0;max-width:380px;font-size:14px;line-height:1.5}
 .chip{display:none;align-items:center;gap:10px;height:44px;padding:0 6px 0 14px;background:#C0201A;color:#fff;font:18px 'Anton',sans-serif;text-transform:uppercase}
 .chip.on{display:inline-flex}
 .chip button{width:32px;height:32px;border:none;background:#fff;color:#C0201A;font:700 22px/1 'Courier Prime',monospace;cursor:pointer}
+.albums{display:none;margin:14px 0 0}
+.albums.on{display:block}
+.albums small{display:block;font:13px 'Courier Prime',monospace;color:#5E5A52;margin-bottom:6px}
+.albums .fila{display:flex;gap:6px;flex-wrap:wrap;max-height:104px;overflow:hidden}
+.albums.abierto .fila{max-height:none}
+.albums .fila button{height:34px;padding:0 10px;border:2px solid #111;background:#FFFDF7;font:14px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.albums .fila button span{font:12px 'Courier Prime',monospace;color:#5E5A52;margin-left:6px}
+.albums .fila button.on{background:#111;color:#ECE6DA}
+.albums .fila button.on span{color:#ECE6DA}
+.albums .vertodos{margin-top:6px;border:none;background:none;font:14px 'Courier Prime',monospace;text-decoration:underline;cursor:pointer;padding:0;color:#111}
 .estado{display:flex;gap:6px;flex-wrap:wrap}
 .estado button{white-space:nowrap}
 .estado button,.orden{height:44px;padding:0 14px;border:3px solid #111;background:#FFFDF7;font:16px 'Anton',sans-serif;text-transform:uppercase;cursor:pointer;border-radius:0}
@@ -190,6 +200,7 @@ dialog::backdrop{background:rgba(17,17,17,.6)}
     <option value="car">Más caro primero</option>
   </select>
 </div>
+<div class="albums" id="albums"><small>Filtrá por disco</small><div class="fila" id="albFila"></div><button type="button" class="vertodos" id="albMas">Ver todos los discos ▾</button></div>
 <div class="novedades" id="novedades"></div>
 <div class="titulo-lista" id="tituloLista"></div>
 <div class="grilla" id="grilla"><p class="cargando">Cargando discos…</p></div>
@@ -259,6 +270,13 @@ for (const k in alias) nombreDe[k] = nombreDe[alias[k]];
 limpios.forEach(d => { if (d.artista) d.artista = nombreDe[clave(d.artista)]; });
 
 /* ---------- 3. Juntar el mismo disco de distintas tiendas ---------- */
+/* el disco 'base': todas las versiones (deluxe, aniversario, color, remaster...) del mismo album juntas */
+const EDIC = /\b(deluxe|expanded|super|edition|edicion|ed|anniversary|aniversario|remaster(ed|izado)?|reissue|reedicion|limited|limitada|color(ed)?|colou?r|vinyl|vinilo|lp|2lp|3lp|doble|double|gatefold|180|180g|180gr|picture|disc|importado|nacional|nuevo|version|mono|stereo|bonus|tracks?|edt|\d{1,3}(th|st|nd|rd|°|º)|\d{4})\b/g;
+const baseDisco = t => {
+  let b = norm(t).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').split(/\s[-–—:\/|]\s|\s*[:|]\s/)[0];
+  const sin = b.replace(EDIC, ' ');
+  return (clave(sin) || clave(b) || norm(t)).replace(/ /g, '');
+};
 const claveTitulo = t => clave(norm(t).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(vinilo|vinyl|lp|2lp|nuevo|importado|nacional|edicion|remaster(ed|izado)?|180 ?g(r|rs)?)\b/g,' '));
 const grupos = {}, LISTA = [];
 window.LISTA = LISTA;
@@ -276,6 +294,7 @@ LISTA.forEach((g,i) => {
   g.tiendas = new Set(g.ofertas.map(o => o.tienda)).size;
   g._s = norm(g.artista + ' ' + g.titulo + ' ' + g.ofertas.map(o => o.titulo + ' ' + o.formato).join(' '));
   g._k = clave(g.artista);
+  g._b = baseDisco(g.titulo);
   g._az = (g.artista ? '0' : '1') + clave(g.artista) + ' ' + clave(g.titulo);
   // mezcla del dia: cambia cada dia pero no cada vez que recargas
   let h = 2166136261 ^ FECHA.length; for (const c of g._az + FECHA) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -289,6 +308,7 @@ LISTA.forEach(g => { if (g.artista) { const a = ARTISTAS[g._k] ||= {nombre: g.ar
 const LISTA_ART = Object.entries(ARTISTAS).map(([k,v]) => ({k, nombre: v.nombre, n: v.n, s: norm(v.nombre)}));
 
 /* ---------- estado ---------- */
+let album = '';
 let estado = 'Todo', artista = '', mostrar = PASO, filtrados = [], soloFavs = false, rapido = '';
 let autos = 0;   // carga sola 3 veces; despues con el boton, asi se puede llegar al pie
 window.getFiltrados = () => filtrados;
@@ -311,6 +331,7 @@ function calcular(){
   for (const g of LISTA) {
     if (soloFavs && !FAVS[g.id]) continue;
     if (artista && g._k !== artista) continue;
+    if (album && g._b !== album) continue;
     if (q && !g._s.includes(q)) continue;
     const pmax = +$('precio').value;
     let of = g.ofertas.filter(pasa);
@@ -360,7 +381,27 @@ function pintar(){
   $('mas').style.display = filtrados.length > mostrar ? '' : 'none';
   $('mas').textContent = 'Ver más discos (' + (filtrados.length - mostrar).toLocaleString('es-AR') + ')';
 }
-function todo(){ mostrar = PASO; autos = 0; calcular(); pintar(); }
+function pintarAlbums(){
+  const box = $('albums');
+  if (!artista) { box.classList.remove('on'); return; }
+  const cuenta = {}, nombre = {};
+  for (const g of LISTA) {
+    if (g._k !== artista) continue;
+    cuenta[g._b] = (cuenta[g._b] || 0) + 1;
+    const t = g.titulo.replace(/\s*[\(\[].*$/, '').replace(/\s[-–—:\/|]\s.*$/, '').trim() || g.titulo;
+    if (!nombre[g._b] || t.length < nombre[g._b].length) nombre[g._b] = t;
+  }
+  const ks = Object.keys(cuenta).sort((a, b) => nombre[a].localeCompare(nombre[b], 'es'));
+  if (ks.length < 2) { box.classList.remove('on'); return; }
+  $('albFila').innerHTML = '<button type="button" data-b=""'+(album ? '' : ' class="on"')+'>Todos</button>'
+    + ks.map(k => '<button type="button" data-b="'+esc(k)+'"'+(k === album ? ' class="on"' : '')+' title="'+esc(nombre[k])+'">'+esc(nombre[k])+(cuenta[k] > 1 ? '<span>'+cuenta[k]+'</span>' : '')+'</button>').join('');
+  box.classList.add('on');
+  requestAnimationFrame(() => { const f = $('albFila'); $('albMas').style.display = (box.classList.contains('abierto') || f.scrollHeight > f.clientHeight + 4) ? '' : 'none';
+    $('albMas').textContent = box.classList.contains('abierto') ? 'Ver menos ▴' : 'Ver todos los discos ▾'; });
+}
+$('albFila').onclick = e => { const b = e.target.closest('button'); if (!b) return; album = b.dataset.b === album ? '' : b.dataset.b; todo(); };
+$('albMas').onclick = () => { $('albums').classList.toggle('abierto'); pintarAlbums(); };
+function todo(){ mostrar = PASO; autos = 0; calcular(); pintar(); pintarAlbums(); }
 
 /* ---------- ficha del disco ---------- */
 function abrirFicha(i){ const f = filtrados[i]; if (f) abrirGrupo(f.g, i); }
@@ -416,7 +457,7 @@ function mostrarSugs(){
   $('sugs').classList.add('on');
 }
 function elegirArtista(a){
-  artista = a.k; $('chipTxt').textContent = a.nombre; $('chip').classList.add('on');
+  artista = a.k; album = ''; $('albums').classList.remove('abierto'); $('chipTxt').textContent = a.nombre; $('chip').classList.add('on');
   $('q').value = ''; $('sugs').classList.remove('on'); todo();
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
@@ -434,7 +475,7 @@ $('q').addEventListener('blur', () => setTimeout(() => $('sugs').classList.remov
 $('q').addEventListener('focus', mostrarSugs);
 let espera;
 $('q').oninput = () => { mostrarSugs(); clearTimeout(espera); espera = setTimeout(todo, 150); };
-$('chipX').onclick = () => { artista = ''; $('chip').classList.remove('on'); todo(); };
+$('chipX').onclick = () => { artista = ''; album = ''; $('chip').classList.remove('on'); todo(); };
 
 /* ---------- portadas ---------- */
 window.tapaMal = function(im){ if (im.src.includes('-1024-1024.')) { im.src = im.src.replace('-1024-1024.', '-480-0.'); return; } const a = im.dataset.alt; if (a) { im.dataset.alt = ''; im.src = a; } else im.remove(); };
