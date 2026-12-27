@@ -802,6 +802,76 @@ def leer_discosdeoro():
         time.sleep(0.5)
     return discos
 
+PLAZA_FORMATO = re.compile(r"(?i)\s*[-–]?\s*\b(\d\s*x?\s*lp'?s?|lp'?s?|vinilos?|vinyl|box\s*set|est[aá]ndar|edic(\.|i[oó]n)?|importado|definitive|deluxe)\b.*$")
+
+def leer_plaza():
+    """Plaza Musica (Abasto, Dot Baires, Unicenter...): Tiendanube. Nombres 'Artista - Titulo - 2 Lp Edic. 2024',
+    a veces sin guion ('Nirvana Live At The Paramount 2 Lps Vinyl'): esos se separan despues con artistas conocidos."""
+    discos = leer_tiendanube("https://www.plazamusica.ar/vinilos/", "Plaza Música", "https://www.plazamusica.ar")
+    for d in discos:
+        n = re.sub(r"\s*\((vinilo|vinyl|lp)\)", " ", d.pop("nombre"), flags=re.I)
+        n = re.sub(r"[\s.\-–]+$", "", n).strip()
+        m = PLAZA_FORMATO.search(n)
+        if m and m.start() > 3:
+            d["formato"] = re.sub(r"\s+", " ", m.group(0)).strip(" -–.")
+            n = n[:m.start()].strip(" -–.")
+        partes = re.split(r"\s+[–—-]\s+", n, maxsplit=1)
+        if len(partes) == 2 and partes[1].strip():
+            d["artista"], d["titulo"] = partes[0].strip(), partes[1].strip()
+        else:
+            d["nombre"] = n
+    return discos
+
+def _mezcalito_estado(html):
+    m = re.search(r'<script[^>]*id="[^"]*state[^"]*"[^>]*>([\s\S]*?)</script>', html)
+    if not m:
+        return None
+    t = m.group(1)
+    try:
+        return json.loads(t)
+    except ValueError:
+        t = t.replace("&q;", '"').replace("&s;", "'").replace("&l;", "<").replace("&g;", ">").replace("&a;", "&")
+        return json.loads(t)
+
+def leer_mezcalito():
+    """Mezcalito Records (Villa Urquiza): TiendaNegocio. Cada pagina trae los productos en un JSON del server.
+    Nombres 'TITULO - Artista'."""
+    base = "https://mezcalitorecords.com.ar"
+    discos, vistos, pagina = [], set(), 1
+    while pagina < 200:
+        r = get(f"{base}/productos/vinilosimportados", params={"page": pagina})
+        if r is None or r.status_code != 200:
+            if pagina > 1:
+                raise RuntimeError(f"Mezcalito se corto en la pagina {pagina}")
+            break
+        estado = _mezcalito_estado(r.text)
+        prods = ((estado or {}).get("products-categories-search") or {}).get("products") or []
+        nuevos = [p for p in prods if p.get("id") not in vistos]
+        if not nuevos:
+            break
+        for p in nuevos:
+            vistos.add(p.get("id"))
+            if (p.get("stock") or 0) < 1 or p.get("status") != 1:
+                continue
+            try:
+                precio = int(float(p.get("promo") or p.get("price") or 0))
+                lista = int(float(p.get("price") or 0))
+            except (TypeError, ValueError):
+                continue
+            if precio < 1000:
+                continue
+            partes = re.split(r"\s+[–—-]\s+", (p.get("title") or "").strip(), maxsplit=1)
+            if len(partes) != 2:
+                continue
+            titulo, artista = partes[0].strip(), partes[1].strip()
+            discos.append({"artista": artista, "titulo": titulo_lindo(titulo) if titulo.isupper() else titulo,
+                           "formato": "", "precio": precio, "usado": False,
+                           "etiqueta": "OFERTA" if lista and precio < lista else "", "tienda": "Mezcalito Records",
+                           "link": f"{base}/producto/{p.get('hash')}", "portada": p.get("thumbnail") or ""})
+        pagina += 1
+        time.sleep(0.5)
+    return discos
+
 def leer_guilles():
     """Guilles: el listado carga con JavaScript, asi que leo el sitemap publico y la pagina de cada disco."""
     base = "https://www.guilles.com.ar"
@@ -1176,11 +1246,11 @@ def main():
     ap.add_argument("--limite", type=int, default=0, help="buscar portadas solo para N discos (para probar)")
     ap.add_argument("--sin-portadas", action="store_true", help="no buscar portadas nuevas (usa las ya encontradas)")
     ap.add_argument("--minutos-portadas", type=int, default=0, help="tope de minutos para buscar portadas (0 = sin tope)")
-    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles,jarana,abraxas,cueva,discosdeoro", help="cuales volver a leer (las demas se toman de la corrida anterior)")
+    ap.add_argument("--tiendas", default="insomnio,vader,exit,maniac,animals,exiles,msml,yenny,lef,guilles,jarana,abraxas,cueva,discosdeoro,plaza,mezcalito", help="cuales volver a leer (las demas se toman de la corrida anterior)")
     a = ap.parse_args()
     quiero = {t.strip().lower() for t in a.tiendas.split(",")}
     resumen = []
-    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música", "jarana": "Jarana Records", "abraxas": "Abraxas Discos", "cueva": "La Cueva Musical", "discosdeoro": "Discos de Oro"}
+    NOMBRES_TIENDA = {"insomnio": "Insomnio Discos", "vader": "Vader Records", "exit": "Exit Music Records", "maniac": "Maniac Records", "guilles": "Guilles", "animals": "Animals Records", "exiles": "Exiles Records", "msml": "Muzik Saved My Life", "yenny": "Yenny / El Ateneo", "lef": "LEF Casa de Música", "jarana": "Jarana Records", "abraxas": "Abraxas Discos", "cueva": "La Cueva Musical", "discosdeoro": "Discos de Oro", "plaza": "Plaza Música", "mezcalito": "Mezcalito Records"}
     anteriores = json.loads(SALIDA_JSON.read_text(encoding="utf-8")) if SALIDA_JSON.exists() else []
 
     def tienda(nombre, funcion):
@@ -1234,6 +1304,8 @@ def main():
     abr = tienda("abraxas", leer_abraxas)
     cue = tienda("cueva", leer_cueva)
     oro = tienda("discosdeoro", leer_discosdeoro)
+    pla = tienda("plaza", leer_plaza)
+    mez = tienda("mezcalito", leer_mezcalito)
     conocidos = [d["artista"] for d in ins + vad + exi + gui + ani + exl + msm + jar if d.get("artista")]
     if man and "nombre" in man[0]:
         man = separar_con_conocidos(man, conocidos)
@@ -1255,13 +1327,17 @@ def main():
                       if c and len(c.strip()) > 3 and _norm(c) not in PALABRAS_SUELTAS]
         separar_con_conocidos(sueltos_cue, candidatos, solo_conocidos=True)
     cue[:] = [d for d in cue if d.get("artista") and d.get("titulo") and _norm(d["artista"]) not in PALABRAS_SUELTAS]
+    sueltos_pla = [d for d in pla if "nombre" in d]
+    if sueltos_pla:
+        separar_con_conocidos(sueltos_pla, candidatos if sueltos_cue else conocidos, solo_conocidos=True)
+    pla[:] = [d for d in pla if d.get("artista") and d.get("titulo") and _norm(d["artista"]) not in PALABRAS_SUELTAS]
     for d in cue:
         d["artista"], d["titulo"] = titulo_lindo(d["artista"]), titulo_lindo(d["titulo"])
     if gui:
         ajustar_a_conocidos(gui, [d["artista"] for d in ins + vad + exi + man + ani + exl + msm])
     if yen and any(d["artista"] for d in yen):
         dar_vuelta_apellidos(yen, conocidos + [d["artista"] for d in man])
-    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef + jar + abr + cue + oro
+    discos = ins + vad + exi + man + gui + ani + exl + msm + yen + lef + jar + abr + cue + oro + pla + mez
     for d in discos:
         d.pop("autor", None); d.pop("oferta", None)
     # los que siguen sin artista (por ej. de corridas anteriores): solo si empiezan con un artista conocido

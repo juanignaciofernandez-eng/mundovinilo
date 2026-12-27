@@ -10,6 +10,7 @@ Arma el sitio publicable de MundoVinilo a partir de datos.json:
 Uso:  python sitio.py
 La direccion del sitio se toma de la variable SITIO_URL (la pone GitHub Actions).
 """
+from difflib import SequenceMatcher
 import csv, datetime, json, os, re, time, unicodedata, html, shutil
 from collections import defaultdict, Counter
 from pathlib import Path
@@ -256,9 +257,20 @@ def completar_titulos_cortados(discos):
     for d in discos:
         titulos = por_art[clave(d["artista"])]
         corto = clave_titulo(d["titulo"])
-        if len(corto.split()) < 3 or len(titulos[corto]["tiendas"]) > 1:
+        palabras = corto.split()
+        # corto pero con nombre propio: 2+ palabras, o una sola palabra larga ('Miseducation')
+        if (len(palabras) < 3 and len(corto.replace(" ", "")) < 10) or len(titulos[corto]["tiendas"]) > 1:
             continue
-        largos = [k for k in titulos if k != corto and k.startswith(corto + " ")]
+        if corto == clave_titulo(d["artista"]):            # disco con el nombre de la banda ('Canned Heat')
+            continue
+        def empieza_igual(k):
+            if k.startswith(corto + " "):
+                return True
+            # con un error de tipeo ('Misseducation' / 'Miseducation'), solo en nombres largos
+            pref = " ".join(k.split()[:len(palabras)])
+            return (len(corto) >= 10 and len(k.split()) > len(palabras)
+                    and SequenceMatcher(None, corto, pref).ratio() >= 0.9)
+        largos = [k for k in titulos if k != corto and empieza_igual(k)]
         if len(largos) != 1:
             continue
         largo = largos[0]
@@ -376,6 +388,8 @@ SITIOS_TIENDA = {
     "Abraxas Discos": "https://abraxasdiscos.com.ar",
     "La Cueva Musical": "https://lacuevamusical.com.ar",
     "Discos de Oro": "https://discosdeoro.com",
+    "Plaza Música": "https://www.plazamusica.ar",
+    "Mezcalito Records": "https://mezcalitorecords.com.ar",
 }
 
 def leer_config():
