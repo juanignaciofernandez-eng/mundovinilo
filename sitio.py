@@ -270,6 +270,29 @@ def completar_titulos_cortados(discos):
         arreglados += 1
     return arreglados
 
+CONECTOR = re.compile(r"(?i)^\s*(&|\+|y|and|x|feat\.?|ft\.?|featuring)\s+")
+
+def sacar_colaborador_del_titulo(discos):
+    """'Olivia Rodrigo' | '& Chappel Roan Expectations' -> 'Expectations' si ese disco del mismo artista ya existe."""
+    titulos = defaultdict(dict)
+    for d in discos:
+        if not CONECTOR.match(d["titulo"]):
+            titulos[clave(d["artista"])].setdefault(clave_titulo(d["titulo"]), d["titulo"])
+    arreglados = 0
+    for d in discos:
+        if not CONECTOR.match(d["titulo"]):
+            continue
+        k = clave_titulo(d["titulo"])
+        m = CONECTOR.match(d["titulo"])
+        resto = clave_titulo(d["titulo"][m.end():])
+        # tiene que sobrar un nombre entre el '&' y el titulo ('& Chappel Roan' + 'Expectations')
+        mejores = [(len(c), t) for c, t in titulos[clave(d["artista"])].items()
+                   if c and resto.endswith(" " + c) and len(resto) - len(c) > 3]
+        if mejores:
+            d["titulo"] = max(mejores)[1]
+            arreglados += 1
+    return arreglados
+
 def agrupar(discos):
     grupos = {}
     for d in discos:
@@ -482,6 +505,7 @@ def main():
     unificar_artistas(discos)
     cambios = juntar_alias(discos)
     print(f"Artistas unidos por alias: {len(cambios)}")
+    print(f"Colaboradores sacados del titulo: {sacar_colaborador_del_titulo(discos)}")
     print(f"Titulos cortados completados: {completar_titulos_cortados(discos)}")
 
     if SALIDA.exists():
