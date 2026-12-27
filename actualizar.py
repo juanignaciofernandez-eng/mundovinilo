@@ -802,7 +802,7 @@ def leer_discosdeoro():
         time.sleep(0.5)
     return discos
 
-PLAZA_FORMATO = re.compile(r"(?i)\s*[-–]?\s*\b(\d\s*x?\s*lp'?s?|lp'?s?|vinilos?|vinyl|box\s*set|est[aá]ndar|edic(\.|i[oó]n)?|importado|definitive|deluxe)\b.*$")
+PLAZA_FORMATO = re.compile(r"(?i)\s*[-–]?\s*\(?\b(\d\s*x?\s*lp'?s?|lp'?s?|clear\s+vinyl|vinilos?|vinyl|box\s*set|est[aá]ndar|edic(\.|i[oó]n)?|importado|definitive|deluxe)\b.*$")
 
 def leer_plaza():
     """Plaza Musica (Abasto, Dot Baires, Unicenter...): Tiendanube. Nombres 'Artista - Titulo - 2 Lp Edic. 2024',
@@ -810,6 +810,8 @@ def leer_plaza():
     discos = leer_tiendanube("https://www.plazamusica.ar/vinilos/", "Plaza Música", "https://www.plazamusica.ar")
     for d in discos:
         n = re.sub(r"\s*\((vinilo|vinyl|lp)\)", " ", d.pop("nombre"), flags=re.I)
+        n = re.sub(r"(?i)^\s*vinilos?\s+", "", n)                 # 'VINILO CREAM - WHEELS OF FIRE - 2LP'
+        n = re.sub(r"\s+[–—-]\s*$", "", n.strip())
         n = re.sub(r"[\s.\-–]+$", "", n).strip()
         m = PLAZA_FORMATO.search(n)
         if m and m.start() > 3:
@@ -817,9 +819,9 @@ def leer_plaza():
             n = n[:m.start()].strip(" -–.")
         partes = re.split(r"\s+[–—-]\s+", n, maxsplit=1)
         if len(partes) == 2 and partes[1].strip():
-            d["artista"], d["titulo"] = partes[0].strip(), partes[1].strip()
+            d["artista"], d["titulo"] = titulo_lindo(partes[0].strip()), titulo_lindo(partes[1].strip())
         else:
-            d["nombre"] = n
+            d["nombre"] = titulo_lindo(n)
     return discos
 
 def _mezcalito_estado(html):
