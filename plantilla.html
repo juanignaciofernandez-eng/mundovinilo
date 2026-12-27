@@ -285,6 +285,8 @@ const baseDisco = t => {
   return k.replace(/ /g, '');
 };
 const claveTitulo = t => clave(norm(t).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(vinilo|vinyl|lp|2lp|nuevo|importado|nacional|edicion|remaster(ed|izado)?|180 ?g(r|rs)?)\b/g,' '));
+/* el titulo completo, para saber si dos tarjetas son el mismo disco escrito distinto */
+const claveExacta = t => (claveTitulo(t) || clave(norm(t).replace(/[()\[\]]/g, ' '))).replace(/^(the|a|an|el|la|los|las|lo) (?=\S)/, '').replace(/ /g, '');
 /* mismo nombre con un error de tipeo: pocas letras de diferencia y los mismos numeros */
 const nums = t => (t.match(/\d+/g) || []).join(',');
 function casiIgual(a, b){
@@ -318,7 +320,7 @@ limpios.forEach(d => {
   else if (g.portada && !g.alt && d.portada && d.portada !== g.portada) g.alt = d.portada;
   if (d.titulo.length < g.titulo.length && claveTitulo(d.titulo)) g.titulo = d.titulo;
 });
-/* un album = una tarjeta: 'Starboy' y 'Starboy: 10° Anniversary' van juntos, cada edicion se ve en la ficha.
+/* albums: 'Starboy' y 'Starboy: 10° Anniversary' son el mismo album para el filtro (tarjetas separadas).
    No junta volumenes distintos ('Greatest Hits' / 'Greatest Hits Vol. 2'). */
 {
   const SIGUE = /^(vol|volume|volumen|part|parte|pt|ii|iii|iv|\d)/;
@@ -334,24 +336,24 @@ limpios.forEach(d => {
              || bs.find(c => c !== b && canon[c] && casiIgual(c, b));     // 'No.6' / 'N*.6', 'Misseducation' / 'Miseducation'
       canon[b] = m ? (canon[m] || m) : b;
     }
-    const madre = {};
+    // el filtro de discos agrupa por album; las tarjetas solo se juntan si es el MISMO disco escrito distinto
+    // ('N*.6' / 'No.6', 'The Birds...' / 'Birds...'). Las ediciones especiales quedan como tarjetas aparte.
+    for (const g of gs) g._b = canon[g._b];
+    const unico = [];
     for (const g of gs) {
-      const c = canon[g._b], m = madre[c];
-      if (!m) { madre[c] = g; continue; }
+      const k = claveExacta(g.titulo);
+      const m = unico.find(x => x._b === g._b && (x._x === k || casiIgual(x._x, k)));
+      if (!m) { g._x = k; unico.push(g); continue; }
       m.ofertas.push(...g.ofertas);
       if (!m.portada && g.portada) { m.portada = g.portada; m.alt = g.alt; }
-      // el nombre de la tarjeta: el del album 'pelado' (sin la edicion), el mas corto
-      if ((g._b === c && m._b !== c) || (g._b === c && g.titulo.length < m.titulo.length)) { m.titulo = g.titulo; m._b = g._b; }
       grupos[g.id] = m; fuera.add(g);
     }
-    for (const c in madre) {
-      const m = madre[c]; m._b = c;
-      // el nombre que mas tiendas usan para el album 'pelado' ('No.6' y no 'N*.6')
+    // nombre de la tarjeta: el que mas tiendas usan ('No.6' y no 'N*.6')
+    for (const m of unico) {
       const n = {};
-      for (const o of m.ofertas) if (canon[baseDisco(o.titulo)] === c) n[o.titulo] = (n[o.titulo] || 0) + 1;
-      const pelado = t => { const b = baseDisco(t); return b === c || casiIgual(b, c); };
-      const mejor = Object.entries(n).sort((x, y) => (pelado(y[0]) - pelado(x[0])) || y[1] - x[1] || x[0].length - y[0].length)[0];
-      if (mejor) m.titulo = mejor[0];
+      for (const o of m.ofertas) n[o.titulo] = (n[o.titulo] || 0) + 1;
+      const mejor = Object.entries(n).sort((x, y) => y[1] - x[1] || x[0].length - y[0].length)[0];
+      if (mejor && Object.keys(n).length > 1) m.titulo = mejor[0];
     }
   }
   for (let i = LISTA.length - 1; i >= 0; i--) if (fuera.has(LISTA[i])) LISTA.splice(i, 1);

@@ -362,6 +362,10 @@ def casi_igual(a, b):
         prev = cur
     return prev[-1] <= tope
 
+def clave_exacta(t):
+    k = clave_titulo(t) or clave(re.sub(r"[()\[\]]", " ", norm(t)))
+    return re.sub(r"^(the|a|an|el|la|los|las|lo) (?=\S)", "", k).replace(" ", "")
+
 def juntar_ediciones(lista):
     """Un album = una tarjeta (mismo criterio que la pagina principal)."""
     por_art = defaultdict(list)
@@ -377,24 +381,23 @@ def juntar_ediciones(lista):
             m = next((c for c in bs if len(c) >= 8 and len(c) < len(b) and b.startswith(c) and not SIGUE_PY.match(b[len(c):])), None) \
                 or next((c for c in bs if c != b and c in canon and casi_igual(c, b)), None)
             canon[b] = canon.get(m, m) if m else b
-        madre = {}
+        # las tarjetas solo se juntan si es el MISMO disco escrito distinto ('N*.6' / 'No.6');
+        # las ediciones especiales ('Starboy: 10° Anniversary') quedan aparte
+        unicos = []
         for g in gs:
-            c = canon[g["_b"]]
-            m = madre.get(c)
+            g["_b"] = canon[g["_b"]]
+            k = clave_exacta(g["titulo"])
+            m = next((x for x in unicos if x["_b"] == g["_b"] and (x["_x"] == k or casi_igual(x["_x"], k))), None)
             if m is None:
-                madre[c] = g; continue
+                g["_x"] = k; unicos.append(g); continue
             m["ofertas"].extend(g["ofertas"])
             if not m["portada"] and g["portada"]:
                 m["portada"] = g["portada"]
-            if g["_b"] == c and (m["_b"] != c or len(g["titulo"]) < len(m["titulo"])):
-                m["titulo"], m["_b"] = g["titulo"], g["_b"]
             fuera.add(id(g))
-        for c, m in madre.items():
-            n = Counter(o["titulo"] for o in m["ofertas"] if canon.get(base_disco(o["titulo"])) == c)
-            if n:
-                # el nombre que mas tiendas usan, mejor si es el album 'pelado' (sin la edicion)
-                pelado = lambda t: base_disco(t) == c or casi_igual(base_disco(t), c)
-                m["titulo"] = sorted(n.items(), key=lambda x: (not pelado(x[0]), -x[1], len(x[0])))[0][0]
+        for m in unicos:
+            n = Counter(o["titulo"] for o in m["ofertas"])
+            if len(n) > 1:
+                m["titulo"] = sorted(n.items(), key=lambda x: (-x[1], len(x[0])))[0][0]
     return [g for g in lista if id(g) not in fuera]
 
 
