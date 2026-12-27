@@ -316,9 +316,50 @@ def agrupar(discos):
             g["portada"] = d["portada"]
         if len(d["titulo"]) < len(g["titulo"]) and clave_titulo(d["titulo"]):
             g["titulo"] = d["titulo"]
-    for g in grupos.values():
+    lista = juntar_ediciones(list(grupos.values()))
+    for g in lista:
         g["ofertas"].sort(key=lambda o: o["precio"])
-    return list(grupos.values())
+    return lista
+
+EDIC_PY = re.compile(r"\b(deluxe|expanded|super|edition|edicion|ed|anniversary|aniversario|remaster(ed|izado)?|reissue|reedicion|"
+                     r"limited|limitada|color(ed)?|colou?r|vinyl|vinilo|lp|2lp|3lp|doble|double|gatefold|180|180g|180gr|picture|disc|"
+                     r"importado|nacional|nuevo|version|mono|stereo|bonus|tracks?|edt|\d{1,3}(th|st|nd|rd|°|º)|\d{4})\b")
+SIGUE_PY = re.compile(r"^(vol|volume|volumen|part|parte|pt|ii|iii|iv|\d)")
+
+def base_disco(t):
+    """Igual que baseDisco() de la pagina: 'Starboy: 10° Anniversary' -> 'starboy'."""
+    b = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", norm(t))
+    b = re.split(r"\s[-–—:/|]\s|\s*[:|]\s", b)[0]
+    sin = EDIC_PY.sub(" ", b)
+    return (clave(sin) or clave(b) or norm(t)).replace(" ", "")
+
+def juntar_ediciones(lista):
+    """Un album = una tarjeta (mismo criterio que la pagina principal)."""
+    por_art = defaultdict(list)
+    for g in lista:
+        if g["artista"]:
+            g["_b"] = base_disco(g["titulo"])
+            por_art[clave(g["artista"])].append(g)
+    fuera = set()
+    for gs in por_art.values():
+        bs = sorted({g["_b"] for g in gs}, key=len)
+        canon = {}
+        for b in bs:
+            m = next((c for c in bs if len(c) >= 8 and len(c) < len(b) and b.startswith(c) and not SIGUE_PY.match(b[len(c):])), None)
+            canon[b] = canon.get(m, m) if m else b
+        madre = {}
+        for g in gs:
+            c = canon[g["_b"]]
+            m = madre.get(c)
+            if m is None:
+                madre[c] = g; continue
+            m["ofertas"].extend(g["ofertas"])
+            if not m["portada"] and g["portada"]:
+                m["portada"] = g["portada"]
+            if g["_b"] == c and (m["_b"] != c or len(g["titulo"]) < len(m["titulo"])):
+                m["titulo"], m["_b"] = g["titulo"], g["_b"]
+            fuera.add(id(g))
+    return [g for g in lista if id(g) not in fuera]
 
 
 # ---------- utilidades ----------

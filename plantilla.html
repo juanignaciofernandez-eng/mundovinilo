@@ -289,12 +289,41 @@ limpios.forEach(d => {
   else if (g.portada && !g.alt && d.portada && d.portada !== g.portada) g.alt = d.portada;
   if (d.titulo.length < g.titulo.length && claveTitulo(d.titulo)) g.titulo = d.titulo;
 });
+/* un album = una tarjeta: 'Starboy' y 'Starboy: 10° Anniversary' van juntos, cada edicion se ve en la ficha.
+   No junta volumenes distintos ('Greatest Hits' / 'Greatest Hits Vol. 2'). */
+{
+  const SIGUE = /^(vol|volume|volumen|part|parte|pt|ii|iii|iv|\d)/;
+  const porArt = {};
+  LISTA.forEach(g => { if (!g.artista) return; g._b = baseDisco(g.titulo); (porArt[clave(g.artista)] ||= []).push(g); });
+  const fuera = new Set();
+  for (const a in porArt) {
+    const gs = porArt[a];
+    const bs = [...new Set(gs.map(g => g._b))].sort((x, y) => x.length - y.length);
+    const canon = {};
+    for (const b of bs) {
+      const m = bs.find(c => c.length >= 8 && c.length < b.length && b.startsWith(c) && !SIGUE.test(b.slice(c.length)));
+      canon[b] = m ? (canon[m] || m) : b;
+    }
+    const madre = {};
+    for (const g of gs) {
+      const c = canon[g._b], m = madre[c];
+      if (!m) { madre[c] = g; continue; }
+      m.ofertas.push(...g.ofertas);
+      if (!m.portada && g.portada) { m.portada = g.portada; m.alt = g.alt; }
+      // el nombre de la tarjeta: el del album 'pelado' (sin la edicion), el mas corto
+      if ((g._b === c && m._b !== c) || (g._b === c && g.titulo.length < m.titulo.length)) { m.titulo = g.titulo; m._b = g._b; }
+      grupos[g.id] = m; fuera.add(g);
+    }
+    for (const c in madre) madre[c]._b = c;
+  }
+  for (let i = LISTA.length - 1; i >= 0; i--) if (fuera.has(LISTA[i])) LISTA.splice(i, 1);
+}
 LISTA.forEach((g,i) => {
   g.ofertas.sort((a,b) => a.precio - b.precio);
   g.tiendas = new Set(g.ofertas.map(o => o.tienda)).size;
   g._s = norm(g.artista + ' ' + g.titulo + ' ' + g.ofertas.map(o => o.titulo + ' ' + o.formato).join(' '));
   g._k = clave(g.artista);
-  g._b = baseDisco(g.titulo);
+  g._b = g._b || baseDisco(g.titulo);
   g._az = (g.artista ? '0' : '1') + clave(g.artista) + ' ' + clave(g.titulo);
   // mezcla del dia: cambia cada dia pero no cada vez que recargas
   let h = 2166136261 ^ FECHA.length; for (const c of g._az + FECHA) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
